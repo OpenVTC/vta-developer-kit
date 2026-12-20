@@ -26,7 +26,10 @@ export NODE_EXTRA_CA_CERTS="$LAB_DIR/ca/root.crt" RESULTS_JSON="$LAB_DIR/results
 (cd "$KIT" && timeout 900 node --import ./lab/node/hook.mjs lab/node/run-cases.mjs) 2>&1 | tee "$LAB_DIR/cases.log"
 docker logs hcplab-vta-1 2>&1 | grep -ciE "panic" | sed 's/^/vta log panics: /'
 
-if [ "$RUST" = 1 ] && [ -d "$VTI_HCP14" ]; then
+if [ -n "${HCP_E2E_LOG:-}" ] && grep -q '^rc=' "$HCP_E2E_LOG" 2>/dev/null; then
+  echo "== Rust e2e: using the finished log $HCP_E2E_LOG"; cp "$HCP_E2E_LOG" "$LAB_DIR/hcp_e2e.log" 2>/dev/null || true
+  rc="$(grep '^rc=' "$HCP_E2E_LOG" | tail -1 | cut -d= -f2)"
+elif [ "$RUST" = 1 ] && [ -d "$VTI_HCP14" ]; then
   echo "== Rust vta-hcp-client e2e (reference; embedded MockVta and mediator, not the lab stack)"
   ( cd "$VTI_HCP14" && CARGO_TARGET_DIR="$LAB_DIR/target" HEAVY_WAIT="${HEAVY_WAIT:-1800}" /srv/dev/scratch/bam_bot/heavy-run.sh local hcplab-hcp-e2e -- cargo test --locked -p vta-mcp --features hcp-e2e -- hcp_e2e --nocapture ) > "$LAB_DIR/hcp_e2e.log" 2>&1
   rc=$?

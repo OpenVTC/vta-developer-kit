@@ -11,7 +11,7 @@ export async function run(id, title, fn, { timeoutSeconds = 120 } = {}) {
     out = await Promise.race([fn(), new Promise((_, rej) => setTimeout(() => rej(new Error(`case timed out after ${timeoutSeconds} s`)), timeoutSeconds * 1000).unref())]);
     out = out && typeof out === "object" && out.status ? out : { status: "pass", detail: typeof out === "string" ? out : "" };
   } catch (e) {
-    out = { status: "fail", detail: `${e?.name ?? "Error"}: ${String(e?.message ?? e).slice(0, 600)}` };
+    out = { status: "fail", detail: `${e?.name ?? "Error"}: ${String(e?.message ?? e).slice(0, 3000)}` };
   }
   const row = { id, title, ...out, seconds: Math.round((Date.now() - started) / 100) / 10 };
   results.push(row);

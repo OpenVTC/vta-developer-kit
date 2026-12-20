@@ -763,20 +763,29 @@ Branch `feat/lab`; everything is under `lab/`. `lab/run.sh` brings up the stack,
 
 ## Acceptance (what ran, with the stack up)
 
-Number: request, approve and decline (1a, 1b). Entries with and without a repeated idempotency key, and a query (4a, 4b).
-Confirm, restart on the sealed store with no new request, revoke while down (3a, 3b). Persistent: approve, no grant until the
-wallet elects, grant with no end, query (5a). Table with output: `lab/RESULTS.md`.
+Round one: number (1a, 1b), entries with and without a repeated idempotency key (4a, 4b), confirm, restart on the sealed
+store, revoke while down (3a, 3b), persistent election (5a). Round two (F-L5 closed in the driver, `lab/node/site.mjs`): the
+connect scan with the wallet's answer reaching the site's did:peer through the mediator (2a); the open one scan, TS
+`OpenOffer`, `fetch-request` 0.1, over DIDComm (2c-didcomm) and over TSP with the VTA's relationship invite to the did:peer
+(2c-tsp); and the three open live questions, all answered yes (Q1 to Q3). Output: `lab/RESULTS.md`.
+
+- **Assumption: the stand-in wallet answers a connect scan with Keyring's unsigned legacy answer**
+  (`keyring/hcp/vta-answer/1.0`, `decision: "yes"`), sent through the mediator to the site's did:peer, and triggers a one scan
+  with `hcp/grants/fetch-request/0.1` (leg A) as the Management Client. Reason: the image has no signed `vta-answer`, and
+  that is what a wallet's leg A is. Fallback: the signed task once a VTA that serves it is pinned.
+- **Assumption: the site's TSP service is spelled `TSPTransport` in the did:peer** (as the starter's did:peer does), naming
+  the mediator; the kit's minted DID has only a `dm` service. Reason: `tsp` is expanded differently by resolvers.
 
 ## Not run
 
-2a, 2b, 2c, Q1, Q2, Q3 (the scan cases and the three open live questions: F-L5), 5b (renewal: F-L7), 6 (connect service and
-Python: F-L6). 7 (the Rust `hcp_e2e`) is the VTI test with its own embedded MockVta and mediator; see its row in RESULTS.md
-for whether it ran.
+2b (known VTA, 10a: no TypeScript variant exists; the Rust `offer_by_code` is 10a), 2c-v02 (`fetch-request` 0.2: the image
+serves 0.1 only), 5b (renewal at the horizon: no clock hook), 6 (the connect service and Python: not built, see its row),
+and the signed `vta-answer` (F-L9). Row 7 (Rust `hcp_e2e`) is in RESULTS.md with its real outcome.
 
 ## Phone-only checks left for a person
 
 1. Scan the connect code (site to Keyring) and read the request screen: that it names the site and purpose and nothing else.
 2. Approve, decline and let a request expire on the phone; revoke from the connection list while a site is up and while it is down.
-3. Scan the one-scan code (known VTA 10a, open 10b), including the owner check on the phone and the camera path.
+3. Scan the one-scan code (open 10b; and 10a on the Rust side), including the owner check on the phone and the camera path.
 4. The persistent-grant choice screen (the election) and that the phone's list shows the grant as persistent.
 5. Anything that needs Keyring's own signatures (the signed `vta-answer`) rather than the stand-in wallet's.

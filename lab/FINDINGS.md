@@ -1,8 +1,8 @@
 # Lab findings (2026-12-20)
 
-No bug in the kit's packages was found by the cases that ran (9 pass, 0 fail on a fresh stack), so nothing was fixed in
+No bug in the kit's packages was found by the cases that ran (first round: 9 pass, 0 fail; second round, see RESULTS.md), so nothing was fixed in
 `packages/`. VTI `hcp-14` and `hcp-int` were not modified. Findings below are about the stack, the starter and gaps in what
-the library provides.
+the library provides. F-L8 is a real kit gap found by the second round (the scan cases).
 
 **F-L1. The mediator refuses a did:webvh whose host resolves to a private address.** Mediator 0.57.0 (`f00e34d5`) answered
 the VTA's DIDComm authentication with 403: "did:webvh resolution refused by host policy: BlockedHost: vta.hcplab.test
@@ -36,12 +36,28 @@ accepts both, but plan steps 10c/10d (Keyring sending 0.2) cannot be shown on th
 restart, revoke and persistent cases use (`grants/request` 0.3, `entries/create` 0.2, `elect`, `revoke`, `read-own`) is
 served and worked. Advancing the pin is the starter's job (docs/PINS.md); not done.
 
-**F-L5. Library gaps that block the scan cases (not bugs).** The real client has no mediator inbox for the site's
-`did:peer` and no TSP carrier over a mediator (`docs/assumptions.md` S4-3, A10d-4; `connector.ts` header). The three open
-live questions (TSP sign-in from a did:peer; the VTA's relationship invite to a did:peer; the VTA resolving did:peer:2)
-all need those. Proposed next piece: an `AnswerInbox` on `@openvtc/vti-didcomm-js`'s `MediatorSession` that accepts the
-authcrypt frames the VTA sends, plus a `TspCarrier` on the mediator's TSP endpoint, written first in this lab driver, then
-moved into the package once shown against the real mediator.
+**F-L5. Library gaps that blocked the scan cases: closed in the lab driver, not in the package.** The library has no
+mediator inbox for the site's `did:peer` and no TSP carrier over a mediator. `lab/node/site.mjs` now provides both, on
+`@openvtc/vti-didcomm-js` `MediatorSession` (it already has `onTspFrame` and `sendBinary`) and `@openvtc/vti-tsp-js`
+(`packRouted`, `packInvite`, `packAccept`): `SiteSession` logs in to the mediator as the did:peer (`<did>#key-1`), gives an
+`AnswerInbox` (connect scan) and an `OfferInbox` (one scan), a `DidcommLink`, and a `TspCarrier` that routes frames through
+the mediator and accepts the VTA's relationship invite. With them 2a, 2c-didcomm, 2c-tsp and Q1 to Q3 ran and passed
+(RESULTS.md). Proposed next step: move `SiteSession` into `packages/hcp` behind the `AnswerInbox`/`OfferInbox`/`TspCarrier`
+interfaces once F-L8 is decided. It was not moved here: it is about 150 lines and ties the package to `vti-tsp-js` directly.
+
+**F-L8. A DIDComm reply from the site cannot carry the request's thread (kit gap, real).** For leg B the VTA sends the
+fetch over DIDComm and waits for a reply on that DIDComm thread (`thid`, the message id, not the Trust Task `threadId`);
+the VTA's log: "a site's grant request was not fetched ... request timed out after 30s (thid ...)". The kit's
+`DidcommWire.send(document)` calls `DidcommLink.sendAndWait(type, body)`, which has no way to set `thid`, so a host that
+implements the link as the library's client does (a fresh message id, waiting for a reply) never answers the VTA. The lab's
+link maps the Trust Task thread to the inbound DIDComm `thid` and sends replies (`...#response` documents) on it without waiting;
+with that, the DIDComm pass of 10b passes. Proposed fix (test-first, in `packages/hcp`): add `DidcommLink.reply(type, body, inReplyTo)`;
+`DidcommWire.onInbound` and `send` of a `#response` document use it with the inbound message's thid; a contract case in
+`test/openOffer.test.ts` whose loopback VTA waits on the DIDComm thread. Not done here: it changes a package interface.
+The TSP leg has no such need (the reply is a frame addressed to the VTA).
+
+**F-L9. The connect scan in this run used Keyring's unsigned legacy answer** (`keyring/hcp/vta-answer/1.0`, accepted by
+default). The signed `hcp/grants/vta-answer/0.1` is not in the 0.100.0 image and was not exercised.
 
 **F-L6. Rootless Docker cannot publish port 443** (`ip_unprivileged_port_start` is 1024), and a did:webvh host may carry
 no port. The driver therefore remaps `*.hcplab.test:443` to `127.0.0.1:18443` in a preload (`lab/node/hook.mjs`, a
