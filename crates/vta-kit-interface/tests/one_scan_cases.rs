@@ -34,13 +34,28 @@ fn every_one_scan_case_mirrors_a_rust_client_test_and_has_steps_the_runner_knows
     let file = spec("contract/one-scan.json");
     assert_eq!(file["version"], 1);
     let cases = file["cases"].as_array().expect("cases");
-    let ids: Vec<String> = cases.iter().map(|c| c["id"].as_str().expect("id").replace('-', "_")).collect();
+    let ids: Vec<String> = cases
+        .iter()
+        .map(|c| c["id"].as_str().expect("id").replace('-', "_"))
+        .collect();
     assert_eq!(ids.iter().collect::<HashSet<_>>().len(), ids.len(), "ids are unique");
     assert_eq!(ids, RUST_TESTS, "the cases are the Rust client's tests, in order");
-    let acts: HashSet<&str> = ["fetch", "fetch-both", "push", "revoke", "advance", "confirm", "confirmed"].into();
+    let acts: HashSet<&str> = [
+        "fetch",
+        "fetch-both",
+        "push",
+        "revoke",
+        "advance",
+        "confirm",
+        "confirmed",
+    ]
+    .into();
     for c in cases {
         for step in c["steps"].as_array().expect("steps") {
-            let known = step.get("act").and_then(|a| a.as_str()).is_some_and(|a| acts.contains(a))
+            let known = step
+                .get("act")
+                .and_then(|a| a.as_str())
+                .is_some_and(|a| acts.contains(a))
                 || step.get("expect").is_some()
                 || step.get("document").is_some()
                 || step.get("mark").is_some();
@@ -55,5 +70,8 @@ fn the_shared_fetch_vector_is_the_rust_clients_fixture() {
     let link = v["code"]["link"].as_str().expect("link");
     assert!(link.starts_with("https://link.trustoverip.org/t#_from=did:peer:2."));
     assert!(link.contains("&_type=/vti/flow/hcp-fetch/0.1"));
-    assert!(v["code"]["linkFromSite"].as_str().expect("site link").ends_with("&_c=site"));
+    assert!(v["code"]["linkFromSite"]
+        .as_str()
+        .expect("site link")
+        .ends_with("&_c=site"));
 }
