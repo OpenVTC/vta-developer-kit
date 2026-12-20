@@ -39,6 +39,9 @@ defer what code could settle.
 - Tests first for bug fixes. A control test shows a check can fail (see the no-token and demo-source checks).
 - `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`,
   `npm test`. `scripts/test-native.sh --delete-modules` is what CI runs.
+- `crates/vta-kit-signin` is outside the root workspace (it builds on a local VTI checkout, `docs/assumptions.md` S7-1/S7-2): run
+  `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` in its directory, and
+  `node --test web/signin.test.js`. CI does not run it until the VTI dependency is a published one.
 
 ## Heavy runs on the shared machine
 
