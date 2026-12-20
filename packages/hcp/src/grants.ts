@@ -7,7 +7,8 @@
  *   a record that cannot be read;
  * - the index is written after the record, so a crash between them leaves a record no restart finds, never an index
  *   entry with no record;
- * - a persistent grant (P2) keeps no token: this step handles temporary grants only, and refuses a persistent record.
+ * - a persistent grant (P2, step 14) keeps no token: the record says `persistent` and holds `null` for the token, and the
+ *   client's key renews it (`hcp/grants/renew`) after a restart.
  */
 import { RecordError, type RecordStore } from "./store.js";
 
@@ -72,7 +73,8 @@ function toBytes(r: GrantRecord): Buffer {
       label: r.label,
       confirmed: r.confirmed,
       persistent: r.persistent,
-      token: r.token?.reveal() ?? null,
+      // A persistent grant's token is never written, whatever the caller passed.
+      token: r.persistent ? null : (r.token?.reveal() ?? null),
       tokenExpiresAt: r.tokenExpiresAt,
     }),
     "utf8",
@@ -114,7 +116,7 @@ function fromBytes(bytes: Buffer): GrantRecord {
     label: text("label"),
     confirmed: flag("confirmed"),
     persistent,
-    token: typeof t === "string" ? new Secret(t) : undefined,
+    token: typeof t === "string" && !persistent ? new Secret(t) : undefined,
     tokenExpiresAt: text("tokenExpiresAt"),
   };
 }

@@ -45,7 +45,11 @@ interface Grant {
   grantId: string;
   client: string;
   thread: string;
-  digests: Set<string>;
+  /** Token digest to the instant it stops being accepted. */
+  digests: Map<string, number>;
+  persistent: boolean;
+  /** A persistent grant's latest renewal instant (each renewal moves it). */
+  renewableUntil: number;
   access: any[];
   categories: string[];
   purposes: string[];
@@ -79,6 +83,12 @@ export class FakeVta {
   #fail: Failure | undefined;
   readonly holds = new Map<string, Hold>();
   readonly grants: Grant[] = [];
+  /** How the person's election ends, per thread, for a request that asked for a persistent grant. Default `persistent`. */
+  readonly elections = new Map<string, "persistent" | "declined" | "none">();
+  /** How long a persistent grant may go without renewing before the renewal is refused `renewalLapsed`. Default 30 days. */
+  renewalHorizonMs = 30 * 24 * 3600_000;
+  /** How long a persistent grant's token lasts. Default 24 hours. */
+  persistentTokenMs = 24 * 3600_000;
   readonly entries: Entry[] = SEED_ENTRIES.map((e) => ({ ...e, version: 1, withdrawn: false }));
   readonly #creates = new Map<string, { canonical: string; ref: string }>();
   #nextRef = 4;
@@ -121,6 +131,11 @@ export class FakeVta {
   }
 
   // ── The person ───────────────────────────────────────────────────────────
+
+  /** How the person's separate election ends for the persistent request on `thread` (set before approving). */
+  elect(thread: string, election: "persistent" | "declined" | "none"): void {
+    this.elections.set(thread, election);
+  }
 
   decide(thread: string, decision: "approve" | "decline" | "deny"): void {
     const hold = this.holds.get(thread);
@@ -202,6 +217,7 @@ export class FakeVta {
     if (!(await verifyProof(doc, doc.issuer as string, async () => ({}), this.clock.now))) return this.#refuse(doc, "proofInvalid");
     const type = doc.type;
     if (type === URI.request) return this.#request(doc);
+    if (type === URI.renew) return this.#renew(doc);
     if (this.#fail) {
       const f = FAILURE_WIRE[this.#fail];
       this.#fail = undefined;
@@ -280,7 +296,7 @@ export class FakeVta {
     if (typeof token !== "string") return "invalid";
     const digest = createHash("sha256").update(token).digest("hex");
     const g = this.grants.find((x) => x.digests.has(digest));
-    if (!g || g.status !== "active" || this.clock.now() >= g.expiresAt) return "invalid";
+    if (!g || g.status !== "active" || this.clock.now() >= g.expiresAt || this.clock.now() >= (g.digests.get(digest) as number)) return "invalid";
     return g.client === client ? g : "other";
   }
 
@@ -315,11 +331,27 @@ export class FakeVta {
       authorizingPrincipal: { id: "hcp-sub-demo-alex" },
       client: { id: g.client, name: "Test application", operator: { id: "app.example.com", name: "Test operator" } },
       access: g.access,
-      grantType: "temporary",
+      grantType: g.persistent ? "persistent" : "temporary",
       issuedAt: iso(g.issuedAt),
-      expiresAt: iso(g.expiresAt),
+      expiresAt: g.persistent ? null : iso(g.expiresAt),
       status: g.status,
     };
+  }
+
+  /** `hcp/grants/renew`: signed by the client's key, no token. Refused for a grant revoked, ended or past the horizon. */
+  #renew(doc: Doc): Doc {
+    const p = doc.payload as { grantId?: string; accessToken?: unknown };
+    const g = this.grants.find((x) => x.grantId === p.grantId);
+    if (!g || g.client !== doc.issuer) return this.#refuse(doc, "permissionDenied");
+    if (g.status === "revoked" || g.status === "relinquished") return this.#refuse(doc, "hcp:grantRevoked");
+    const now = this.clock.now();
+    if (g.persistent ? now > g.renewableUntil : now >= g.expiresAt) return this.#refuse(doc, g.persistent ? "hcp:renewalLapsed" : "hcp:grantExpired");
+    const tokenEnd = g.persistent ? now + this.persistentTokenMs : g.expiresAt;
+    const token = `hcp_at_${randomBytes(18).toString("hex")}`;
+    g.digests.set(createHash("sha256").update(token).digest("hex"), tokenEnd);
+    this.tokens.push(token);
+    if (g.persistent) g.renewableUntil = now + this.renewalHorizonMs;
+    return this.#reply(doc, { accessToken: token, tokenExpiresAt: iso(tokenEnd), renewableUntil: iso(g.persistent ? g.renewableUntil : g.expiresAt) });
   }
 
   #expireIfDue(h: Hold): void {
@@ -350,28 +382,36 @@ export class FakeVta {
         return this.#refuse(doc, "permissionDenied", { details: { reason: "denied" } });
       case "approved": {
         const asked = hold.payload.access as any[];
+        // A request for a persistent grant: kept only when the person's election says so.
+        const wantsPersistent = hold.payload.grantType === "persistent";
+        const election = wantsPersistent ? (this.elections.get(thread) ?? "persistent") : undefined;
+        const persistent = election === "persistent";
         const seconds = Math.min(hold.payload.expiresIn ?? 4 * 3600, 24 * 3600);
         const grant: Grant = {
           grantId: `urn:uuid:${randomUUID()}`,
           client: issuer,
           thread,
-          digests: new Set(),
+          digests: new Map(),
+          persistent,
+          renewableUntil: persistent ? this.clock.now() + this.renewalHorizonMs : 0,
           access: asked.map((a) => ({ type: a.type, actions: a.actions, categories: a.categories, purposes: a.purposes })),
           categories: asked.flatMap((a) => a.categories),
           purposes: asked.flatMap((a) => (a.purposes ?? []).map((x: any) => x.code)),
           actions: asked.flatMap((a) => a.actions),
           issuedAt: this.clock.now(),
-          expiresAt: this.clock.now() + seconds * 1000,
+          // A persistent grant has no end of its own (HCP 6.1.4: `expiresAt` is null).
+          expiresAt: persistent ? Number.POSITIVE_INFINITY : this.clock.now() + seconds * 1000,
           status: "active",
           directives: [],
         };
         const token = `hcp_at_${randomBytes(18).toString("hex")}`;
-        grant.digests.add(createHash("sha256").update(token).digest("hex"));
+        const tokenEnd = persistent ? this.clock.now() + this.persistentTokenMs : grant.expiresAt;
+        grant.digests.set(createHash("sha256").update(token).digest("hex"), tokenEnd);
         this.tokens.push(token);
         this.grants.push(grant);
         hold.state = "granted";
         hold.grantId = grant.grantId;
-        return this.#reply(doc, { accessToken: token, tokenExpiresAt: iso(grant.expiresAt), grant: this.#grantObject(grant) });
+        return this.#reply(doc, { accessToken: token, tokenExpiresAt: iso(tokenEnd), grant: this.#grantObject(grant), ...(election ? { election } : {}) });
       }
     }
   }

@@ -543,3 +543,71 @@ a VTA resolving the site's `did:peer:2` for the hand-over's proof (the Rust-sign
 not run); the Rust `OpenOffer` and the TypeScript one against each other. The lab procedure in the VTI assumptions note
 (Step 10, "Manual lab procedure") is the way to run them, with the TypeScript site in place of the Rust one.
 
+# Assumptions, step 14 (TypeScript: keep a connection)
+
+Written 2026-12-19, branch `feat/step-14` (off `feat/step-10d`; `packages/hcp`). It mirrors the Rust client's persistent grants
+(`vta-hcp-client/src/client.rs` and `grants.rs`, VTI worktree `hcp-14`; plan step 14, design note section 3.5). The design note
+wins over this file. **Plan fallback:** temporary grants, 24 hours at most, which is what `requestAccess` does without this step.
+
+## Investigated (read, not assumed)
+
+- **The Rust behaviour** was read: a grant is persistent when the response says `election: "persistent"` or
+  `grant.grantType == "persistent"`; its record keeps no token; a token with under 60 seconds left (or none, or an end that does not
+  read) is renewed with `hcp/grants/renew` (payload `{grantId}`, signed by the client's key, no token); a restored persistent grant
+  is renewed instead of read at the VTA; any renewal refusal ends the handle and forgets the record; one not elected stays temporary.
+- **The published `@openvtc/trust-tasks` 0.32.2 has `hcp/grants/renew` 0.1** (response `accessToken`, `tokenExpiresAt`,
+  `renewableUntil`) and `hcp/grants/request` 0.3 with `grantType` and the response's `election`. Nothing was added to the package.
+- **The grant record already had** a `persistent` flag and a nullable token (step 2 refused such a record at restore); now the
+  record writer never writes a token for a persistent grant, and restore serves it.
+- **The interface needs no change.** `requestAccess` stays temporary-only (a `persistent` grantType there is still
+  `not-supported`, as the contract cases and both fakes say). The new calls are on the implementation, as `requestAccessOn` is,
+  so `spec/contract/*.json` is unchanged and the Rust side has nothing new to consume. A contract case for it would need the interface
+  to gain a call, which is the maintainers' choice (see A14-1).
+
+## Assumptions
+
+**A14-1. The API is `requestAccessPersistent(request)` and `requestAccessPersistentOn(request, thread)` on `HcpKitClient`, plus
+`isPersistent(id)`; not on the `HcpClient` interface.** Reason: the Rust `request_access_persistent` is on its client type, and
+changing the interface would change the Rust trait and every fake. A `grantType` of `temporary` there is `malformed-request` (Rust:
+`InvalidArguments`). Fallback: add `requestAccessPersistent` to the interface with a contract case, and a Rust counterpart.
+
+**A14-2. A renewal refusal reads as `revoked` when the code's last segment mentions `revoked`, otherwise as `expired`.** Reason:
+the interface's `EndedReason` has no "renewal refused"; the Rust `EndReason::RenewalRefused{code}` has no counterpart here, and
+`expired` (`renewalLapsed`, `grantExpired`) and `revoked` are the two meanings the visitor needs. The event is `revoked` or `expired`.
+Any refusal ends the handle, as in Rust. Fallback: add `renewal-refused` to `EndedReason`.
+
+**A14-3. A renewal that cannot be sent or whose reply does not read leaves the handle as it is.** The call fails `unreachable` (or
+`subject-unavailable` for a next step or a reply with no token) and is retried on the next use. Same as Rust (only a refusal ends).
+
+**A14-4. A persistent grant has no `expiresAt` in `ConnectionInfo`** (the grant's `expiresAt` is null); a persistent grant with a
+string `expiresAt` is ended at it, with no 24 hour cap. Fallback: report a far-future instant.
+
+**A14-5. The renewal margin is 60 seconds, as Rust's `RENEW_MARGIN`.** A restored persistent grant has no token end on record
+and is renewed on first use or restore, in place of the read-own check (a refusal then covers a revocation made while down).
+Two calls at once share one renewal.
+
+**A14-6. A temporary grant now also ends at its token's end** (`tokenExpiresAt`), as Rust's `instant_passed(token_expires_at)`, and a
+restored temporary grant past it is not restored. The fake VTA gives the same end for both, so earlier tests are unaffected.
+
+**A14-7. The fake VTA's codes are `hcp:grantRevoked`, `hcp:renewalLapsed`, `hcp:grantExpired`** (namespaced like `hcp:invalidToken`;
+the un-namespaced form failed the error schema in the client). Its election defaults to `persistent`, set per thread with
+`vta.elect(thread, ...)`; the renewal horizon (default 30 days) and persistent token life (24 hours) are fields. The real codes
+of the renewal refusals are not fixed by the published task; the client reads only the last segment for `revoked`.
+
+## Acceptance (plan step 14), and what holds each
+
+All in `packages/hcp/test/persistent.test.ts`.
+
+| Plan bullet | Test |
+|---|---|
+| Asks with `grantType: persistent` | `asks with grantType persistent, and the plain request does not` |
+| Works after 24 hours | `a kept connection works after 24 hours, renewed with the client's key and no token` |
+| Works after a restart with no stored token | `a kept connection works after a restart with no stored token` (the record is read through the seal and holds `token: null`; no issued token is in the raw file) |
+| Not elected stays temporary | `... not elected (declined)` and `(none)`; `a temporary grant is not restored past its token's end` |
+| Revocation ends it | `revocation ends a kept connection`, `a revocation made while the client was down ...`, `... on the next renewal too` |
+| Past the renewal horizon reads as ended | `a grant past the renewal horizon reads as ended`, `... lapsed while the client was down ...` |
+
+## Not run
+
+No real VTA, mediator or wallet: the wallet's `hcp/grants/elect` and a real provider's renewal codes and horizon were not
+exercised; the fake VTA stands in. The Rust client and this one were not run against each other's stores.
