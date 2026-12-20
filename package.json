@@ -1,0 +1,16 @@
+{
+  "name": "vta-developer-kit",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "Native HCP and wallet sign-in developer kit: specification, bindings, tests and examples.",
+  "workspaces": ["packages/*", "examples/*"],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^7.1.2"
+  }
+}
