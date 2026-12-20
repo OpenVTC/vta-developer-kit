@@ -333,6 +333,118 @@ passes in.
 
 ---
 
+# Assumptions, step 9 (TypeScript sign-in)
+
+Written 2026-12-19. `packages/signin` (`@vta-developer-kit/signin`): both halves of sign-in in TypeScript with no Rust process.
+Plan step 9; design note section 3.4. The Rust crate of step 7 is the reference: the TypeScript host serves the same wire, with
+the same check order, binding rule and cookies, and passes the same cases. Each entry says where it is used, why, and the
+same-tier fallback.
+
+## Investigated (read, not assumed)
+
+- **What `@openvtc/rp-sdk` serves.** `npm view @openvtc/rp-sdk`: versions 0.1.0 to 0.4.0, latest 0.4.0 (2026-12-14). I unpacked 0.4.0 and read
+  `src/oob/{types,service,verify,did-document,link,qr,did-key}.ts`, `proof.ts` and `jcs.ts`. Its `OobSignInService` and verifiers
+  serve **`auth/oob` 0.1 of every task**, with instants as integer epoch seconds (`claimDeadline`, `decisionDeadline`,
+  `notAfter`). `vti-oob-server` (read on the step 7 checkout) serves `request/0.2`, `claim/0.2`, `prove/0.3`, `respond/0.3`
+  carrying `grant/0.3`, `redeem/0.2`, `identify/0.1` and `cancel/0.1`, with RFC 3339 `claimClosesAt`, `decisionClosesAt`,
+  `sessionEndsAt`. The browser half (`web/signin.js`) and every wallet that talks to the Rust crate speak those. Versions 0.3 to
+  0.5 of some tasks exist in `vti-specs-core` (device enrolment, four-digit numbers) and are served by neither.
+- **What of rp-sdk is version-independent**, and is used: `jcsCanonicalize`, `eddsaJcsHashInput` and `attachEddsaJcsProof`
+  (the `eddsa-jcs-2022` proof), `ed25519DidKey` and `ed25519KeyFromDidKey`, `DidKeyDocumentResolver` and
+  `resolveRelationshipKey`, `buildTriggerLink`, and `renderQrSvg` with its default encoder (from `@openvtc/rp-sdk/browser`,
+  which loads under Node). The trigger link `buildTriggerLink` makes equals the text of `vti_oob_server::trigger_link` (a test).
+- **The Rust host's order of checks and refusals** (`vti-oob-server/src/tasks.rs`, `record.rs`, `util.rs`, and the spine of
+  `vti-trust-task-server`), read in full for the six handlers and ported: windows (claim 120 s, decision 120 s, ended rows kept
+  600 s), five pending requests and eight open polls per address, the held `redeem`, the one attempt per request, `notAuthorized`
+  that says nothing of why before the DID has proved itself, the context digest (`z` plus base58 of the sha2-256 multihash of the
+  JCS of the signed step 2), and the status of each code (`trust-tasks-https` `status_for_code`: standard codes per its table,
+  every extended code 422). The acceptance window is `vti-common`'s `VTI_ACCEPTANCE_WINDOW`: ten minutes of age, one minute of skew.
+- **`web/` runs unchanged in Node 22.** `runSignIn` takes a `fetch`, a `ui` and a `navigate`, so a test drives the real browser half
+  against the real server half, with real Ed25519 proofs on both sides (`test/door.test.ts`).
+
+## Assumptions
+
+**S9-1. The kit carries its own `auth/oob` state machine; it depends on `@openvtc/rp-sdk` 0.4.0 for the rest.** Plan step 9 says to
+bring rp-sdk up to the served versions and depend on it, with the fallback that the kit implements its own. rp-sdk 0.4.0 cannot
+serve them (above), and there is no rp-sdk checkout under `/srv/dev/code`, so changing it is not possible here and is blocked on the
+`rp-sdk-js` maintainers, as the plan's "Blocked on whom" table says. So the fallback is taken for the state machine (`host.ts`,
+`records.ts`, `wire.ts`) and rp-sdk is used for what does not depend on the versions (list above). rp-sdk is pinned exactly
+(`0.4.0`). `test/web.test.ts` fails the day rp-sdk's `OOB_TYPES` stops being 0.1: that is the signal to adopt its service and
+drop `host.ts`'s machine. Fallback: depend on a fork of rp-sdk that serves 0.2/0.3. The lock-in is small: the host's
+records and stores are the kit's own interfaces, so replacing the machine does not change a service's code.
+
+**S9-2. The receive pipeline is the kit's own (`door.ts`), not `vti-trust-task-server`'s spine.** Order: the binding refusal for a
+`request`, type served, signer an Ed25519 `did:key` (`keyUnsupported`), recipient, freshness (`issuedAt` required, at most ten minutes
+old plus one minute of skew, a stated `expiresAt` honoured), proof present, proof verifies for `authentication` and is the
+issuer's, the document id not seen before (`idConflict`, 409), then dispatch. A carried document (`identify`, `grant`) gets the same
+checks in `host.ts`, with its proof for `authentication` or `assertionMethod`. Payloads are checked for the members the host reads,
+not against the generated JSON Schemas as the Rust types do. Fallback: validate against the bundles in `vti-specs-core/trust-tasks/auth/oob/`
+with ajv (`packages/hcp` already uses it). Not run: a schema-invalid payload with a valid proof gets a `malformedRequest` or is
+read as the nearest valid form in some cases; it never gets a session, because every state change re-checks the record.
+
+**S9-3. The browser half is a copy of the Rust crate's `web/`, kept identical by a test.** `packages/signin/web/` holds
+`signin.js`, `signin.css`, `signin.html`, `jcs.vectors.json` and `signin.test.js`, byte for byte. `test/web.test.ts` fails if any file
+differs from `crates/vta-kit-signin/web/` or a file is missing from either. Reason: a published package cannot reach into a crate
+directory, and the crate cannot reach into a package; one source of truth would need a third place. The edit flow: change the
+Rust crate's file, copy it here, both tests pass. Fallback: a `scripts/` copy step that runs before both builds and a `.gitignore` for
+the copy, or one npm package that the crate's build reads.
+
+**S9-4. The shared cases are `spec/signin/cases.json`, run from Node only.** They are the 13 flow tests of
+`crates/vta-kit-signin/tests/flow.rs`, one case each with the Rust test's name (kebab-case); a Node test fails if a Rust flow test has
+no case, so the two cannot drift apart unnoticed. The Rust crate does not yet run the file (its own tests remain, and they
+exercise the same steps). The host under test uses a crypto that trusts the carried `issuer`, as the Rust rig does: the
+cases cover the state machine and the binding, and `test/door.test.ts` covers real proofs. Fallback: add a runner for the file to
+the Rust crate (the step vocabulary is in the file's `about`).
+
+**S9-5. Two pluggable stores, as in Rust (S7-3), shaped for a database.** `RequestStore` holds the `auth/oob` rows with a
+compare-and-set on a revision (`replace(id, expectedRev, next)`), which is what the library's `transition` needs and what a SQL
+`UPDATE ... WHERE rev = ?` gives. `SigninStore` (bindings and sessions) and `AcceptedIdStore` (replay) are as in the Rust crate. The
+package ships memory versions for tests, examples and one process. A bind is one step on request and cookie together. Bindings are
+stored under the SHA-256 of the cookie, and sessions under the SHA-256 of the session id (S7-4). Fallback: one store interface.
+
+**S9-6. A held `redeem` is woken in process.** The wake-up on a state change is an in-memory map, as the Rust library's notifier is.
+With more than one process, a change made by another process is seen at the end of the hold (`redeemHoldMs`, default 25 s), not
+at once. A deployment on several processes sets the hold to a few seconds, or wakes the host from its store's change feed. Fallback:
+poll the store every second inside the hold.
+
+**S9-7. `RealCrypto` signs with a seed the caller supplies and resolves personas through a resolver the caller supplies.** The
+service key is an Ed25519 seed (custody is the caller's: this package does not read a vault). Personas are resolved by rp-sdk's
+`DidKeyDocumentResolver` by default (`did:key` only), with a fallback resolver for `did:webvh` and the like, as rp-sdk's own README
+asks of its users. The proof checks are the issuer's `verificationMethod`, `DataIntegrityProof` and `eddsa-jcs-2022`, the purpose,
+and a relationship of that method in the issuer's document. Fallback: a `Crypto` of the caller's own (the interface is four methods).
+
+**S9-8. Cookies, page and session are as in the Rust crate (S7-5 to S7-8, S7-11, S7-12).** `__Host-vta_signin` is set by the page, fresh
+on every load, 30 minutes; one cookie binds one request; `__Host-vta_session` is a fresh 256-bit id issued only to the browser the request
+was bound to, and one the browser brought is deleted; `sessionMaxSecs: 0` issues none; `GET /signin/me` and `POST /signin/logout` as
+there. Every cookie is `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`, no `Domain`. No rate limit beyond the per-address caps, and no
+CSRF token beyond `SameSite=Lax` (S7-11). `X-Forwarded-For` is read only with `trustForwardedFor`. Fallback: as in S7.
+
+**S9-9. Node 22 or later.** The tests run the browser half, which uses WebCrypto Ed25519, under Node; 22 has it. The server half uses
+`node:http` only in the adapter (`Door.listener()`); `Door.handle` takes and returns plain objects, so another framework wraps it.
+
+**S9-10. No scheduled sweep.** `OobHost.sweep()` removes rows that ended more than ten minutes ago; the service calls it from a timer. Fallback:
+the store expires rows itself.
+
+## Acceptance (plan step 9), and what holds each
+
+| Plan item | Test |
+|---|---|
+| Passes step 7's vectors | `web.test.ts` (the JCS vectors through the browser's canonicaliser and rp-sdk's; the trigger link text) and `web/signin.test.js` (the browser half's own tests, run from the package) |
+| Passes step 7's binding test | `cases.test.ts`: the binding cases (`a-redeem-without-the-cookie-...`, `a-redeem-with-another-cookie-...`, `a-request-that-carried-no-binding-cookie-...`, `one-cookie-binds-one-request`) |
+| The Rust flow cases | all 13 of `cases.json`, with a test that none is missing |
+| Wrong number, expired, approval expired, replay, planted session id, policy before and after the DID proved, cookie attributes, persona once and `alreadyDecided` | the same cases |
+| Real proofs, the door and the real browser half | `door.test.ts`: the page and its cookie, the request refused off the page, a full sign-in by `runSignIn` against the door with a wallet that signs, the other-browser attack, tampered, misaddressed, stale, unsigned, replayed and non-`did:key` documents, a grant signed for the wrong purpose, `me`, `logout`, the QR route, `sessionMaxSecs: 0`, the DID document |
+| No Rust process | the package imports nothing from the crate at run time; only the tests read its `web/` and `flow.rs` as files |
+
+## Not run
+
+No real wallet, phone or browser; no `did:webvh` persona resolved (the resolver is the caller's); no published `did:webvh` log for the
+service; no Rust host against the TypeScript browser half or the TypeScript host against the Rust one over a socket (the browser half is
+the same file, and its wire is what the Rust crate serves, but the two servers were not run against each other); no multi-process
+store. The wallet in the tests is a simulation that signs with real keys, not Keyring.
+
+---
+
 # Assumptions, step 10d (TypeScript one scan)
 
 Written 2026-12-19, branch `feat/step-10d` (off `feat/step-4`, `c111288`; `packages/hcp`, `spec/`). It mirrors the Rust open

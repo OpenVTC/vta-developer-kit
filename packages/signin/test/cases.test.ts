@@ -255,3 +255,11 @@ test("cases: the binding cookie name is the one the spec names", () => {
   assert.equal(spec.constants.sessionCookie, SESSION_COOKIE);
   assert.equal(spec.constants.service, SERVICE);
 });
+
+test("every flow test of the Rust crate has a case here (S9-4)", () => {
+  const rust = readFileSync(new URL("../../../../crates/vta-kit-signin/tests/flow.rs", import.meta.url), "utf8");
+  const names = [...rust.matchAll(/#\[tokio::test\]\s*async fn (\w+)\(/g)].map((m) => m[1]!.replaceAll("_", "-"));
+  assert.ok(names.length >= 13, `found ${names.length} Rust flow tests`);
+  const ids = new Set(spec.cases.map((c) => c.id));
+  for (const n of names) assert.ok(ids.has(n), `no case for the Rust test ${n}`);
+});

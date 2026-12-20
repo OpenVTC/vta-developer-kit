@@ -88,7 +88,7 @@
       { "op": "prove", "start": "s", "who": "$alice", "number": "right", "as": "p", "expect": { "code": "auth/oob:notAuthorized" } },
       { "op": "redeem", "start": "s", "as": "d", "expect": { "code": "auth/oob/redeem:declined", "detailsEq": { "reason": "notAdmitted" }, "cookies": { "none": true } } }
     ] },
-    { "id": "the-cookie-names-are-host-prefixed", "steps": [
+    { "id": "the-binding-cookie-name-is-host-prefixed", "steps": [
       { "op": "assert", "startsWith": ["$bindCookie", "__Host-"] },
       { "op": "assert", "startsWith": ["$sessionCookie", "__Host-"] }
     ] }

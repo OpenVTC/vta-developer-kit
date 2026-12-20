@@ -19,6 +19,7 @@ wins over the plan, and over this repository when they disagree.
 | `packages/interface` | TypeScript binding (`@vta-developer-kit/interface`): the same, in an npm workspace |
 | `packages/hcp` | The real TypeScript HCP client (`@vta-developer-kit/hcp`): Trust Tasks on TSP and DIDComm, the connect scan, the sealed grant store, and (under `./testing`) a local fake VTA |
 | `crates/vta-kit-signin` | Rust sign-in (step 7): `OobHost` over `vti-oob-server` with a pluggable record store, the service's DID document, the browser half (`web/`), and `examples/serve.rs`. Its own workspace, built on a local VTI checkout (see below) |
+| `packages/signin` | TypeScript sign-in (step 9, `@vta-developer-kit/signin`): the same host, door, cookies and DID document with no Rust process, over `@openvtc/rp-sdk`, and the browser half (a copy of the crate's `web/`, kept identical by a test). `spec/signin/cases.json` holds the shared flow cases |
 | `examples/demo-site` | A demo site on the interface. Its source holds no task URI, key or token. `setup.js` runs it on the fake; `setup.real.js` on the real client (headless) |
 | `modules/` | Optional modules (connect service, OIDC bridge) arrive here later. Nothing native may depend on it; CI deletes it |
 | `docs/` | `assumptions.md`: what was assumed, why, and the same-tier fallback |
