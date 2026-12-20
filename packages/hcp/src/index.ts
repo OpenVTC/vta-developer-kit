@@ -8,3 +8,6 @@ export type { DidcommLink, Doc, HcpWire, TspCarrier, TspParty, TspPeer } from ".
 export type { DidDocument } from "./proof.js";
 export * from "./connect.js";
 export * from "./connector.js";
+export * from "./fetchCode.js";
+export * from "./didPeer.js";
+export * from "./openOffer.js";
