@@ -18,8 +18,8 @@
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "npm run build --workspace @vta-developer-kit/interface && tsc -p tsconfig.json",
+    "typecheck": "npm run build --workspace @vta-developer-kit/interface && tsc -p tsconfig.json --noEmit",
     "test": "npm run build && node --test dist/test/*.test.js"
   },
   "dependencies": {
