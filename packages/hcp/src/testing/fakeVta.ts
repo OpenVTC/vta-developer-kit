@@ -152,6 +152,21 @@ export class FakeVta {
     if (this.pusher && this.reachable) await this.pusher(signed);
   }
 
+  /** The signed answer to a "which VTA?" code (`hcp/grants/vta-answer` 0.1), as this VTA would send it. */
+  vtaAnswer(recipient: string, requestId: string, opts: { unsigned?: boolean; issuedAt?: number } = {}): Doc {
+    const at = opts.issuedAt ?? this.clock.now();
+    const doc: Doc = {
+      id: `urn:uuid:${randomUUID()}`,
+      type: "https://trusttasks.org/spec/hcp/grants/vta-answer/0.1",
+      issuer: this.did,
+      recipient,
+      issuedAt: iso(at),
+      expiresAt: iso(at + 600_000),
+      payload: { requestId },
+    };
+    return opts.unsigned ? doc : this.#sign(doc);
+  }
+
   issuedTokens(): string[] {
     return [...this.tokens];
   }

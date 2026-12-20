@@ -6,3 +6,4 @@ export * from "./store.js";
 export { DidcommWire, TspWire, WireError, DIDCOMM_ENVELOPE } from "./wire.js";
 export type { DidcommLink, HcpWire, TspCarrier, TspParty, TspPeer } from "./wire.js";
 export type { DidDocument } from "./proof.js";
+export * from "./connect.js";

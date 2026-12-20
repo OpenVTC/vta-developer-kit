@@ -153,6 +153,31 @@ export class HcpKitClient implements HcpClient {
     return this.#describe(s);
   }
 
+  /** The client's identity (its `did:key` is the grant client the connect scan names in its code). */
+  get identity(): ClientIdentity {
+    return this.#cfg.identity;
+  }
+  /** The client's clock, in milliseconds. */
+  now(): number {
+    return this.#clock.now();
+  }
+  /** Run `fn` after `ms` on the client's clock; returns the cancel function. */
+  after(ms: number, fn: () => void): () => void {
+    return this.#clock.after ? this.#clock.after(Math.max(0, ms), fn) : () => undefined;
+  }
+  /** Resolve a DID through the host. Nothing here applies the host rules: callers check the DID first. */
+  resolveDid(did: string): Promise<DidDocument> {
+    return this.#cfg.resolveDid(did);
+  }
+  /**
+   * Whether a VTA may be contacted: its DID meets the host rules, then (and only then) its document is resolved and every
+   * mediator and endpoint it names meets them, and it advertises a leg this client can open. Throws `unreachable`.
+   * Nothing is connected.
+   */
+  async checkContactable(vtaDid: string): Promise<void> {
+    await this.#preflight(vtaDid);
+  }
+
   /** For tests and the connect scan: the thread a handle's request is on. */
   threadOf(connection: ConnectionId): string | undefined {
     return this.#slots.get(connection)?.thread;
@@ -658,6 +683,19 @@ export class HcpKitClient implements HcpClient {
   async #wireFor(vtaDid: string): Promise<HcpWire> {
     const existing = this.#wires.get(vtaDid);
     if (existing) return existing.wire;
+    const { document, chosen } = await this.#preflight(vtaDid);
+    let wire: HcpWire;
+    try {
+      wire = await this.#cfg.connect({ vtaDid, leg: chosen.leg, mediator: chosen.mediator, document });
+    } catch {
+      throw new HcpError("unreachable");
+    }
+    const off = wire.onInbound((doc) => this.#inbound(vtaDid, doc));
+    this.#wires.set(vtaDid, { wire, off });
+    return wire;
+  }
+
+  async #preflight(vtaDid: string): Promise<{ document: DidDocument; chosen: { leg: Leg; mediator: string } }> {
     // The host rules come before any contact: the DID itself, then every endpoint its document names.
     try {
       assertContactable(vtaDid);
@@ -678,15 +716,7 @@ export class HcpKitClient implements HcpClient {
     }
     const chosen = chooseLeg(document, this.#cfg.legs ?? ["tsp", "didcomm"]);
     if (!chosen) throw new HcpError("unreachable");
-    let wire: HcpWire;
-    try {
-      wire = await this.#cfg.connect({ vtaDid, leg: chosen.leg, mediator: chosen.mediator, document });
-    } catch {
-      throw new HcpError("unreachable");
-    }
-    const off = wire.onInbound((doc) => this.#inbound(vtaDid, doc));
-    this.#wires.set(vtaDid, { wire, off });
-    return wire;
+    return { document, chosen };
   }
 
   #dropWire(vtaDid: string): void {
