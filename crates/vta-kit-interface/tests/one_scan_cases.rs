@@ -76,4 +76,10 @@ fn the_shared_fetch_vector_is_the_rust_clients_fixture() {
             .expect("site link")
             .ends_with("&_c=site")
     );
+    // VTI-LNK-033: the request id is 32 bytes as canonical base64url, 43 characters, last character with its 2 unused
+    // bits clear (`E`, not `e`), and the code's `_id` carries it.
+    let id = v["code"]["requestId"].as_str().expect("request id");
+    assert_eq!(id.len(), 43);
+    assert!("AEIMQUYcgkosw048".contains(id.chars().last().unwrap()), "{id}");
+    assert!(link.contains(&format!("&_id={id}&")));
 }

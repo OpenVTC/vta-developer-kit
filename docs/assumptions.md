@@ -462,6 +462,12 @@ offer (`vta-hcp-client/src/open_scan.rs` and `open_scan/tests.rs`, VTI worktree 
   The site's acknowledgement in it, signed by a Rust-minted `did:peer:2`, **verifies in TypeScript** against the key read from
   the DID text (`did:peer:2` verification methods are numbered `#key-N` in the order the keys appear), so the two sides read a
   site DID alike.
+- **Canonical request ids (2026-12-20).** The vector was replaced by the Rust crate's file as changed on VTI PR 3418 (request id
+  `u3Zq7Xb1Kc9VmT2pNw4Lr8Hs6Ye0Ja5FdQ1aB2cD3cE`, 43 characters; the old `...cD3e` was 42 characters with unused bits set, so
+  not canonical). `FetchCode` now refuses, as the Rust reader does (VTI-LNK-033), an `_id` that is not 22 to 43 characters, or
+  whose length is not a whole number of bytes, or whose last character has unused bits set; the schema's 22 to 256 is no longer
+  the reader's rule. **Assumption:** PR 3418's fixture is the source until the plugin generator is published (its README says so).
+  Fallback: copy the plugin's file once it is published and named in that README.
 - **The published `@openvtc/trust-tasks` 0.32.2 has `hcp/grants/fetch-request` 0.1 and 0.2 and `hcp/grants/issued` 0.1.** The
   Rust crate pins fetch-request 0.1; the specification's 0.2 only raises `sitePeerDid` (Rust note, "Investigated"). See A10d-6.
 - **The interface has no scan at all.** `spec/interface.md` and both fakes carry `requestAccess` only; the connect scan

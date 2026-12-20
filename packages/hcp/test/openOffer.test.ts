@@ -43,6 +43,49 @@ test("the code is the Rust client's: the shared vector parses, and the same part
   assert.throws(() => FetchCode.create("did:key:z6Mk", "x", 0, 60), HcpError);
 });
 
+test("the shared vector's request id is canonical base64url of 32 bytes, 43 characters", () => {
+  const id = vector.code.requestId;
+  assert.equal(id.length, 43);
+  assert.equal(Buffer.from(id, "base64url").toString("base64url"), id, "decoding and encoding again gives the same text");
+  assert.equal(FetchCode.parse(vector.code.link).requestId, id);
+});
+
+test("a request id is canonical base64url of 16 to 32 bytes: one spelling, 22 to 43 characters (VTI-LNK-033)", () => {
+  const SITE = vector.code.sitePeerDid;
+  const make = (id: string) => FetchCode.create(SITE, "", 0, 60, true, id);
+  const parse = (id: string) => FetchCode.parse(vector.code.link.replace(vector.code.requestId, id));
+  const stem = vector.code.requestId.slice(0, 42);
+  // 43 characters: 2 unused bits, so the last character ends in 00 (A E I M Q U Y c g k o s w 0 4 8).
+  for (const last of ["A", "E", "w", "8"]) {
+    assert.equal(make(stem + last).requestId, stem + last);
+    assert.equal(parse(stem + last).requestId, stem + last);
+  }
+  for (const last of ["B", "F", "G", "H", "_", "-"]) {
+    assert.throws(() => make(stem + last), HcpError, stem + last);
+    assert.throws(() => parse(stem + last), HcpError, stem + last);
+  }
+  // The old fixture's id: 42 characters, 4 unused bits, the last one set.
+  assert.throws(() => make(stem.slice(0, 41) + "e"), HcpError);
+  assert.throws(() => parse(stem.slice(0, 41) + "e"), HcpError);
+  // 22 characters (16 bytes, 4 unused bits): the last is A, Q, g or w.
+  const short = "u3Zq7Xb1Kc9VmT2pNw4Lr8".slice(0, 21);
+  for (const [last, ok] of [["A", true], ["Q", true], ["g", true], ["w", true], ["B", false], ["R", false], ["h", false], ["-", false]] as const) {
+    if (ok) assert.equal(make(short + last).requestId, short + last);
+    else assert.throws(() => make(short + last), HcpError, short + last);
+  }
+  // 24 characters (18 bytes): no unused bits. 23 characters (17 bytes): 2 unused bits.
+  assert.ok(make("u3Zq7Xb1Kc9VmT2pNw4Lr8H_"));
+  assert.ok(make("u3Zq7Xb1Kc9VmT2pNw4Lr8A"));
+  assert.throws(() => make("u3Zq7Xb1Kc9VmT2pNw4Lr8B"), HcpError);
+  // Lengths no whole number of bytes produces, and anything over 32 bytes (44 characters and up).
+  for (const n of [21, 25, 29, 33, 37, 41]) assert.throws(() => make("A".repeat(n)), HcpError, String(n));
+  assert.ok(make("A".repeat(43)));
+  for (const n of [44, 48, 64, 256]) {
+    assert.throws(() => make("A".repeat(n)), HcpError, String(n));
+    assert.throws(() => parse("A".repeat(n)), HcpError, String(n));
+  }
+});
+
 test("a site's did:peer is read as the Rust client's signatures need: the vector's own signatures verify against its DID text", async () => {
   const site = vector.code.sitePeerDid;
   const resolve = async (d: string) => didPeer2Document(d) ?? assert.fail(`not a did:peer: ${d}`);

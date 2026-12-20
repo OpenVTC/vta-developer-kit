@@ -5,7 +5,7 @@
  *   https://link.trustoverip.org/t#_from=<site did:peer>&_id=<requestId>&_exp=<epoch seconds>
  *       [&_label=<site name>]&_type=/vti/flow/hcp-fetch/0.1[&_c=site]
  *
- * `_id` is 32 random bytes in base64url without padding (43 characters; the schema asks for 22 to 256). It is a
+ * `_id` is 32 random bytes in base64url without padding (43 characters; a code's `_id` may be 22 to 43, canonical, VTI-LNK-033). It is a
  * single-use bearer value for this one offer; nothing else in the code is secret.
  */
 import { randomBytes, timingSafeEqual } from "node:crypto";
@@ -98,8 +98,28 @@ export class FetchCode {
   }
 }
 
+const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+
+/**
+ * A request id as a link's `_id` (VTI-LNK-033): 16 to 32 bytes as canonical unpadded base64url, so 22 to 43 characters.
+ * The schema admits up to 256, but a code's `_id` is capped at 32 bytes. A length no whole number of bytes produces
+ * (1 more than a multiple of 4) is refused, and so is a last character whose unused bits are not zero, so each id has
+ * one spelling.
+ */
 function checkRequestId(id: string): void {
-  if (!/^[A-Za-z0-9_-]{22,256}$/.test(id)) throw new HcpError("malformed-request");
+  if (!/^[A-Za-z0-9_-]{22,43}$/.test(id)) throw new HcpError("malformed-request");
+  const last = ALPHABET.indexOf(id[id.length - 1] as string);
+  switch (id.length % 4) {
+    case 0:
+      return;
+    case 2: // one byte in two characters: 4 unused bits
+      if ((last & 0b1111) === 0) return;
+      break;
+    case 3: // two bytes in three characters: 2 unused bits
+      if ((last & 0b11) === 0) return;
+      break;
+  }
+  throw new HcpError("malformed-request");
 }
 
 /** A site name as a code carries it: whitespace collapsed, no control characters, at most 64 characters. */
