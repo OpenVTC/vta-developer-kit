@@ -18,6 +18,7 @@ wins over the plan, and over this repository when they disagree.
 | `crates/vta-kit-interface` | Rust binding: traits, types, errors, link and number helpers, `FakeHcp`, the contract runner |
 | `packages/interface` | TypeScript binding (`@vta-developer-kit/interface`): the same, in an npm workspace |
 | `packages/hcp` | The real TypeScript HCP client (`@vta-developer-kit/hcp`): Trust Tasks on TSP and DIDComm, the connect scan, the sealed grant store, and (under `./testing`) a local fake VTA |
+| `crates/vta-kit-signin` | Rust sign-in (step 7): `OobHost` over `vti-oob-server` with a pluggable record store, the service's DID document, the browser half (`web/`), and `examples/serve.rs`. Its own workspace, built on a local VTI checkout (see below) |
 | `examples/demo-site` | A demo site on the interface. Its source holds no task URI, key or token. `setup.js` runs it on the fake; `setup.real.js` on the real client (headless) |
 | `modules/` | Optional modules (connect service, OIDC bridge) arrive here later. Nothing native may depend on it; CI deletes it |
 | `docs/` | `assumptions.md`: what was assumed, why, and the same-tier fallback |
@@ -39,6 +40,18 @@ npm install
 npm test                    # TypeScript: build, contract cases, vectors, demo checks
 cargo test --workspace      # Rust: the same contract cases and vectors
 npm start --workspace @vta-developer-kit/demo-site   # the demo at http://127.0.0.1:8080/ (runs on the fake)
+```
+
+### Rust sign-in
+
+`crates/vta-kit-signin` depends by path on a checkout of the VTI repository that has the inbound-cookie change
+(`docs/assumptions.md`, S7-1), so it is not part of the root workspace and `cargo test --workspace` does not run it:
+
+```sh
+cd crates/vta-kit-signin
+cargo test                  # flow, door and unit tests
+node --test web/signin.test.js   # the browser half
+cargo run --example serve   # http://127.0.0.1:8080/
 ```
 
 Heavy runs on the shared machine go through the queue described in `CONTRIBUTING.md`.

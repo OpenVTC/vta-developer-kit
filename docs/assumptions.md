@@ -219,6 +219,120 @@ No real VTA, mediator or phone. Specifically not run: the DIDComm connector agai
 mediator; the site's inbox on a mediator; the signed answer from a real wallet or VTA; the Rust store opening a TypeScript
 record (or the reverse); the demo in a browser on the real client.
 
+---
+
+# Assumptions, step 7 (Rust sign-in)
+
+Written 2026-12-19. `crates/vta-kit-signin`: `OobHost` over `vti-oob-server`, a pluggable record store, the service's DID
+document, the browser half and an example. Plan step 7; design note section 3.4. Each entry says where it is used, why, and
+the same-tier fallback.
+
+## Investigated (read, not assumed)
+
+- **The host side already exists in #3389.** Read on `feat/oidc-integration` (`6484cd2df`, through a detached worktree of
+  the VTI repository, removed with the build): `vti-oob-server`'s `HttpContext::with_cookies` and `cookie` (inbound
+  cookies, duplicate names refused, `Debug` prints names only), and the OIDC provider's `oob_host.rs`, `binding.rs`,
+  `cookie.rs`, `signin.rs`, `http.rs` and `web/signin.js`. Nothing of the OIDC logic (authorization requests, admission
+  against an allow list, the OIDC session and logout, `sub` derivation) is copied. What is taken: the shape of the host
+  (one audience, step signer, carried proofs, gate, audit, `complete`), the `__Host-` cookie format, the three binding
+  points (door, `audit(requested)`, `complete`), the receive pipeline wiring of the door, the QR route and the browser
+  script (JCS, base58, WebCrypto, `request`/`redeem`). Where it differs: the binding cookie is set by the sign-in page
+  instead of by an authorization request, and the browser half asks the service who is signed in instead of going to an
+  OIDC resume URL.
+- **Where a wallet posts.** `<TrustTaskHTTPS endpoint>/trust-tasks` (`vta-sdk` `auth_light.rs`), and the provider's
+  template advertises `<origin>/v1` and `<origin>/signin` (`vti-oidc-provider/src/setup/tests.rs`). The kit's DID document
+  and routes use the same.
+- **`vta-sdk` features.** `trust_task_sign` (`HolderKey`, signing in place) needs the `client` feature, not only
+  `proof-verify`. The crate's `vta-crypto` feature turns on both.
+
+## Assumptions
+
+**S7-1. A path dependency on a local VTI checkout.** `vti-oob-server`, `vti-common`, `vti-trust-task-server`,
+`vti-specs-core` and `vta-sdk` are path dependencies on a detached worktree of the VTI repository at `6484cd2df`
+(`/srv/dev/code/tessero/verifiable-trust-infrastructure-worktrees/kit-oob`), the `feat/oidc-integration` commit that has
+the cookie change. Reason: the cookie change is not on `main` yet (plan, "inbound cookies on `HttpContext`: no Rust sign-in
+until it lands"), and the kit is local only. The paths are absolute so they hold from the main checkout and from kit
+worktrees alike. Fallback, in order: (a) a git dependency on the VTI repository at a commit with the change, once #3389 is
+pushed; (b) the registry version of `vti-oob-server` once it is released with `with_cookies`; (c) carry the cookie change as a patch on a released `vti-oob-server` (a small additive change to `HttpContext`: the
+`with_cookies` constructor and `cookie` reader). It cannot be done kit-side, because `dispatch` reads the connection from the
+library's own task-local.
+
+**S7-2. Its own workspace.** `crates/vta-kit-signin` has its own `[workspace]` and lock file and is listed under `exclude`
+in the root manifest. Reason: it pulls the VTI dependency graph (several hundred crates); the interface crates and CI do
+not need it, and CI has no VTI checkout. Consequence: `cargo test --workspace` at the root does not run it; it is run from
+its directory (`CONTRIBUTING.md`). Fallback: make it a member and have CI check out the VTI repository.
+
+**S7-3. "Pluggable record store" means two stores.** The `auth/oob` request rows are a `vti_common::store::KeyspaceHandle`,
+because `vti-oob-server`'s `OobHost::records` returns one and its compare-and-set works on it; the caller chooses the
+backend of that store (the VTI store). Bindings and sessions, which the kit owns, are the `SigninStore` trait, with
+`MemoryStore` here. Reason: the library's row type is not ours to abstract. Fallback: a `SigninStore` over the same
+keyspace.
+
+**S7-4. The store never holds a secret.** Bindings are stored under the SHA-256 of the binding cookie's value and sessions
+under the SHA-256 of the session id, so a copy of the store cannot be turned into a cookie. Fallback: store the raw values.
+
+**S7-5. The binding cookie is set by the sign-in page, fresh on every load, 30 minutes.** The note says the server binds a
+`request` to the browser that started it and gives a session only to a `redeem` from that browser; it does not say where the
+browser first gets the cookie. The page is the natural place (the OIDC provider uses its authorization request). One
+cookie binds one request: a second `request` with the same cookie is refused at the door and not bound in the library
+(`bind` is one compare-and-set on request and cookie together). A reload makes a new cookie, so a person who reloads starts
+over. The lifetime covers a request, its claim window and its decision window with room to spare. Fallback: a
+`POST /signin/start` endpoint that makes the cookie, so a page cache cannot matter.
+
+**S7-6. Cookie names and attributes.** `__Host-vta_signin` (binding) and `__Host-vta_session` (session), each `Secure`,
+`HttpOnly`, `SameSite=Lax`, `Path=/`, no `Domain`, with `Max-Age`. These are the attributes of note section 3.4. Browsers
+treat `http://localhost` as secure for `Secure` cookies, so the example works on loopback. Fallback: none needed; the
+names are one constant each.
+
+**S7-7. The session is the kit's own, and `session_max_secs = 0` turns it off.** A session record holds the persona DID, the
+time of approval and its end; the application reads it with `OobHost::session(cookie value)`. It ends no later than the
+grant's `sessionEndsAt` and no later than `session_max_secs` (default 8 hours). With `0`, no session or cookie is made and
+the application uses the persona DID that `redeem` returns once. Fallback: a session type the application defines.
+
+**S7-8. "Returns the persona DID once"** is the library's consume-once on `redeem` (`approved -> consumed`): the answer
+carries `subject` once, and a second `redeem` is `alreadyDecided`. The kit adds that a `redeem` that fails the binding
+check is also spent, so the right browser cannot retry after a wrong one (the library spends the request whatever the
+host answers). Fallback: none.
+
+**S7-9. The policy is `Policy::admits(did)`, default allow all.** Asked at the library's three gates and again at
+`redeem`. A refusal after the DID has proved itself says "not allowed" to the wallet and the browser; before, it says
+nothing of why. An `Err` refuses. The OIDC provider's allow list is not copied: a generic service decides for itself.
+Fallback: a list of DIDs in the settings.
+
+**S7-10. Crypto is a trait; `VtaCrypto` is the real one.** `Crypto` has the four things the host needs of its keys (sign a
+step, sign a response, verify an `authentication` proof, verify an `assertionMethod` proof). `VtaCrypto` (feature
+`vta-crypto`, default) uses `HolderKey` and `TrustTaskVmResolver` as the VTI services do. The tests use a `Crypto` that
+trusts the carried `issuer`, as `vti-oob-server`'s own flow test does, so they exercise the library's checks and the kit's
+binding, not proofs. The proofs themselves (JCS, `eddsa-jcs-2022`) are covered by the VTI crates' tests and, on the
+browser side, by the vectors in `web/jcs.vectors.json`. Not run: a real wallet signing a real `grant`. Fallback: none.
+
+**S7-11. The door.** `door::router` serves `POST /v1/trust-tasks`, `GET /signin` (page), its script and stylesheet, `GET
+/signin/qr/{id}`, `GET /signin/me` and `POST /signin/logout`, with the paths settable. It has no rate limit and no cap on
+pending requests beyond the library's per-address caps: those belong to the service's front (a proxy or middleware).
+The client address is the socket's unless `trust_forwarded_for` is set, which takes the last `X-Forwarded-For` entry and is
+only safe behind a proxy that overwrites the header. `logout` is a `POST` with a `SameSite=Lax` cookie, which a cross-site
+form post does not carry; no further CSRF token. Fallback: take the OIDC provider's limiters (`vti-common` `rate-limit`).
+
+**S7-12. The browser half confirms with the service, not with the redeem answer.** After `redeem` ends in anything but
+`pending`, the page asks `GET /signin/me` and shows the DID the service holds, with "Continue" and "Not me" (which ends the
+session). A lost `redeem` response therefore still works, and a refusal leaves no session to confirm. Reason: the note asks
+the browser half to confirm the identity that signed in; only the service's session is authoritative. Fallback: show
+`redeem`'s `subject` and skip the second request.
+
+**S7-13. The DID document helper is the body only.** `did_document` builds the document for the service's key (one
+Multikey as `#key-0`, listed for `authentication` and `assertionMethod`) with the `TrustTaskHTTPS` (`<origin>/v1`) and
+`SignInPortal` (`<origin>/signin`) services. It requires an `https` URL. Making a `did:webvh` log and publishing it is the
+caller's, as it is in the VTI templates. The portal being at `/signin` is the kit's route. Fallback: a path the caller
+passes in.
+
+**S7-14. The example's DID is a `did:key`.** So that it runs with no hosting; a wallet cannot reach it. Real services use a
+`did:webvh` and TLS. Not run: a wallet scanning the example's code.
+
+**S7-15. Edition and toolchain.** Edition 2024, `rust-version` 1.95 (the VTI workspace's; the interface crates stay at
+1.85). Fallback: none, the VTI crates need it.
+
+---
+
 # Assumptions, step 10d (TypeScript one scan)
 
 Written 2026-12-19, branch `feat/step-10d` (off `feat/step-4`, `c111288`; `packages/hcp`, `spec/`). It mirrors the Rust open
@@ -316,3 +430,4 @@ VTA that fetched (the wire is a recording stub; the framing of both legs is cove
 a VTA resolving the site's `did:peer:2` for the hand-over's proof (the Rust-signed vector verifies here, but the VTA side was
 not run); the Rust `OpenOffer` and the TypeScript one against each other. The lab procedure in the VTI assumptions note
 (Step 10, "Manual lab procedure") is the way to run them, with the TypeScript site in place of the Rust one.
+

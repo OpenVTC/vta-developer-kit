@@ -1,5 +1,8 @@
 [workspace]
 members = ["crates/*"]
+# Builds on the verifiable-trust-infrastructure tree: its own workspace and lock file, so the interface crates and CI do
+# not need that tree (docs/assumptions.md, step 7).
+exclude = ["crates/vta-kit-signin"]
 resolver = "3"
 
 [workspace.package]

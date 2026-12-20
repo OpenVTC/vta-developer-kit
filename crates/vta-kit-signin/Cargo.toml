@@ -1,0 +1,50 @@
+[package]
+name = "vta-kit-signin"
+version = "0.0.0"
+description = "Rust sign-in for a service: the auth/oob host over vti-oob-server, a pluggable record store, the service's DID document and the browser half."
+edition = "2024"
+rust-version = "1.95"
+license = "Apache-2.0"
+repository = "https://github.com/OpenVTC/vta-developer-kit"
+publish = false
+
+# Its own workspace root, listed under `exclude` in the repository's root manifest: this crate builds on the
+# verifiable-trust-infrastructure tree, a large dependency graph that the interface crates and their CI do not need.
+[workspace]
+
+[features]
+default = ["vta-crypto"]
+# `VtaCrypto`: sign with the service's DID key and verify carried proofs through a DID resolver, as the VTI services do.
+# Without it a caller supplies its own `Crypto` (the tests do).
+vta-crypto = ["dep:vta-sdk"]
+
+[dependencies]
+# Assumption (docs/assumptions.md, step 7): path dependencies on a checkout of the VTI tree at the commit that has the
+# inbound-cookie change on `HttpContext` (`feat/oidc-integration`, #3389). Fallback: a git dependency, or vendoring
+# `HttpContext::with_cookies`/`cookie` once #3389 is merged and published.
+vti-oob-server = { path = "/srv/dev/code/tessero/verifiable-trust-infrastructure-worktrees/kit-oob/vti-oob-server" }
+vti-common = { path = "/srv/dev/code/tessero/verifiable-trust-infrastructure-worktrees/kit-oob/vti-common" }
+vti-trust-task-server = { path = "/srv/dev/code/tessero/verifiable-trust-infrastructure-worktrees/kit-oob/vti-trust-task-server" }
+vti-specs-core = { path = "/srv/dev/code/tessero/verifiable-trust-infrastructure-worktrees/kit-oob/vti-specs-core" }
+trust-tasks-rs = { version = "0.47", default-features = false, features = ["validate"] }
+vta-sdk = { path = "/srv/dev/code/tessero/verifiable-trust-infrastructure-worktrees/kit-oob/vta-sdk", default-features = false, features = ["proof-verify", "client"], optional = true }
+
+async-trait = "0.1"
+axum = "0.8"
+base64 = "0.23"
+qrcode = { version = "0.15", default-features = false, features = ["std", "svg"] }
+rand = "0.10"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+tokio = { version = "1.49", features = ["rt", "macros", "sync", "time"] }
+tracing = "0.1"
+url = "2"
+
+[dev-dependencies]
+ed25519-dalek = "3.0.0"
+http-body-util = "0.1"
+multibase = "0.9"
+tempfile = "3"
+tower = { version = "0.5", features = ["util"] }
+tokio = { version = "1.49", features = ["rt-multi-thread", "macros", "net"] }
