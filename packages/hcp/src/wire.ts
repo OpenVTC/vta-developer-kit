@@ -23,6 +23,11 @@ export interface HcpWire {
   send(document: Doc): Promise<void>;
   /** What the VTA pushes unasked. The handler may answer with the document to send back. */
   onInbound(handler: (document: Doc) => Promise<Doc | undefined> | Doc | undefined): () => void;
+  /**
+   * Told by a host that read a document from somewhere else than this wire (the site's inbox, before a wire exists) which
+   * carrier thread it arrived on, so that its answer goes back there. Optional: only a DIDComm wire needs it.
+   */
+  inboundThread?(document: Doc, thread: string): void;
   close(): void;
 }
 
@@ -151,6 +156,11 @@ export class DidcommWire implements HcpWire {
     return body;
   }
 
+  inboundThread(document: Doc, thread: string): void {
+    for (const key of [document.threadId, document.id]) if (typeof key === "string") this.#threads.set(key, thread);
+    while (this.#threads.size > 256) this.#threads.delete(this.#threads.keys().next().value as string);
+  }
+
   async send(document: Doc): Promise<void> {
     // An answer (a `#response` document) to something the VTA sent goes back on that message's thread, with no wait.
     // Anything else is a new message: the mediator client answers requests; an acknowledgement's reply is not needed.
@@ -169,10 +179,7 @@ export class DidcommWire implements HcpWire {
         const body = message.body as Doc | undefined;
         if (!body || typeof body.type !== "string") return;
         const thread = message.thid ?? message.id;
-        if (thread !== undefined) {
-          for (const key of [body.threadId, body.id]) if (typeof key === "string") this.#threads.set(key, thread);
-          while (this.#threads.size > 256) this.#threads.delete(this.#threads.keys().next().value as string);
-        }
+        if (thread !== undefined) this.inboundThread(body, thread);
         const reply = await handler(body);
         if (reply) await this.send(reply);
       }) ?? (() => undefined)

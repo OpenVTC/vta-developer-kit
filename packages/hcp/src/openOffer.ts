@@ -45,7 +45,8 @@ import type { Doc, HcpWire } from "./wire.js";
 
 /** Listens at the site's `did:peer` through its own mediator and hands over each document that arrives. */
 export interface OfferInbox {
-  onDocument(handler: (doc: Doc) => void): () => void;
+  /** `thread` is the carrier's thread of the document (a DIDComm message's `thid` or `id`), when it has one: the answer goes back on it. */
+  onDocument(handler: (doc: Doc, thread?: string) => void): () => void;
   close(): void;
 }
 
@@ -128,7 +129,7 @@ export class OpenOffer {
     this.#code = code;
     this.#payload = payload;
     this.#inbox = inbox;
-    this.#off = inbox.onDocument((doc) => void this.handleInbound(doc).catch(() => undefined));
+    this.#off = inbox.onDocument((doc, thread) => void this.handleInbound(doc, undefined, thread).catch(() => undefined));
   }
 
   /** The code to show (`https://link.trustoverip.org/t#…`, `_c=site`). */
@@ -149,11 +150,11 @@ export class OpenOffer {
   // ── Reading what arrives ───────────────────────────────────────────────────
 
   /** Read one document the site's inbox delivered, as of `nowMs` (the clock's now). */
-  async handleInbound(doc: Doc, nowMs: number = this.#clock.now()): Promise<void> {
+  async handleInbound(doc: Doc, nowMs: number = this.#clock.now(), thread?: string): Promise<void> {
     if (this.#phase === "open") {
-      if (!(await this.#takeFirst(doc, nowMs))) return;
+      if (!(await this.#takeFirst(doc, nowMs, thread))) return;
     } else if (this.#phase === "bound") {
-      await this.#onBound(doc, nowMs);
+      await this.#onBound(doc, nowMs, thread);
     }
     this.#notify();
   }
@@ -185,7 +186,7 @@ export class OpenOffer {
   }
 
   /** The first fetch to meet every requirement binds the offer to its sender. True when it did. */
-  async #takeFirst(doc: Doc, nowMs: number): Promise<boolean> {
+  async #takeFirst(doc: Doc, nowMs: number, thread?: string): Promise<boolean> {
     if (this.#code.expiredAt(nowMs)) return false;
     if (!isFetch(doc)) return false;
     const vta = doc.issuer;
@@ -218,6 +219,7 @@ export class OpenOffer {
     });
     this.#bound = { vta, leg: chosen.leg, wire, client, thread: `urn:uuid:${randomUUID()}`, handedOverAt: nowMs };
     this.#phase = "bound";
+    if (thread !== undefined) wire.inboundThread?.(doc, thread);
     await this.#handOver(doc, nowMs);
     return true;
   }
@@ -246,8 +248,9 @@ export class OpenOffer {
 
   // ── After binding ──────────────────────────────────────────────────────────
 
-  async #onBound(doc: Doc, nowMs: number): Promise<void> {
+  async #onBound(doc: Doc, nowMs: number, thread?: string): Promise<void> {
     const b = this.#bound as Bound;
+    if (thread !== undefined) b.wire.inboundThread?.(doc, thread);
     if (isFetch(doc)) return this.#onFetch(doc, nowMs);
     if (doc.type === URI.issued) return this.#onIssued(doc, nowMs);
     if (doc.type === URI.revoked) {
