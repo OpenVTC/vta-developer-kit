@@ -27,7 +27,7 @@ kit's equivalent is the `netPolicy` option of `didcommConnector` (`{ allowInsecu
 **F-L3. The starter's VTA entrypoint is older than the 0.100.0 image.** `vta setup --from` refuses a plaintext seed with
 "hardened.enabled = true needs a secret-store backend ...; for local development only set
 `VTA_HARDENED_ALLOW_INSECURE_SEED_BACKEND=1`". The lab sets it in its own compose file; the starter was not edited. Also:
-the starter checkout's `pins.json` names VTA 0.97.0 (`6d37d169`) while `/srv/dev/CLAUDE.md` and the local images say
+the starter checkout's `pins.json` names VTA 0.97.0 (`6d37d169`) while the images on the lab machine say
 0.100.0 (`0faeda7d`); the lab uses `vta:0.100.0-0faeda7d` and `mediator:0.57.0-f00e34d5`, both already local.
 
 **F-L4. The pinned VTA image predates part of what the kit sends.** The 0.100.0 binary serves

@@ -5,12 +5,12 @@ set -uo pipefail
 umask 002
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 KIT="$(cd "$HERE/.." && pwd)"
-export LAB_DIR="${LAB_DIR:-/var/tmp/dev-hcplab-$(date +%F)}"
+export LAB_DIR="${LAB_DIR:-/tmp/hcplab-$(date +%F)}"
 KEEP=0; RUST=1
 for a in "$@"; do case "$a" in --keep-stack) KEEP=1;; --skip-rust) RUST=0;; esac; done
-mkdir -p "$LAB_DIR/tmp"; [ -f "$LAB_DIR/.keep-until" ] || printf '%s\nhcp kit lab run\ndev\n' "$(date -d '+2 days' +%F)" > "$LAB_DIR/.keep-until"
+mkdir -p "$LAB_DIR/tmp"; [ -f "$LAB_DIR/.keep-until" ] || printf '%s\nhcp kit lab run\n%s\n' "$(date -d '+2 days' +%F)" "$(id -un)" > "$LAB_DIR/.keep-until"
 export TMPDIR="$LAB_DIR/tmp"
-VTI_HCP14="${VTI_HCP14:-/srv/dev/code/tessero/verifiable-trust-infrastructure-worktrees/hcp-14}"
+VTI_HCP14="${VTI_HCP14:-}"   # a checkout of the VTI repository at the step 14 client (feat/hcp-14); empty skips the Rust reference run
 
 echo "== preflight"; free -h | sed -n 1,2p; uptime; nproc
 command -v vartmp-tidy >/dev/null && vartmp-tidy check || true
@@ -29,9 +29,9 @@ docker logs hcplab-vta-1 2>&1 | grep -ciE "panic" | sed 's/^/vta log panics: /'
 if [ -n "${HCP_E2E_LOG:-}" ] && grep -q '^rc=' "$HCP_E2E_LOG" 2>/dev/null; then
   echo "== Rust e2e: using the finished log $HCP_E2E_LOG"; cp "$HCP_E2E_LOG" "$LAB_DIR/hcp_e2e.log" 2>/dev/null || true
   rc="$(grep '^rc=' "$HCP_E2E_LOG" | tail -1 | cut -d= -f2)"
-elif [ "$RUST" = 1 ] && [ -d "$VTI_HCP14" ]; then
+elif [ "$RUST" = 1 ] && [ -n "$VTI_HCP14" ] && [ -d "$VTI_HCP14" ]; then
   echo "== Rust vta-hcp-client e2e (reference; embedded MockVta and mediator, not the lab stack)"
-  ( cd "$VTI_HCP14" && CARGO_TARGET_DIR="$LAB_DIR/target" HEAVY_WAIT="${HEAVY_WAIT:-1800}" /srv/dev/scratch/bam_bot/heavy-run.sh local hcplab-hcp-e2e -- cargo test --locked -p vta-mcp --features hcp-e2e -- hcp_e2e --nocapture ) > "$LAB_DIR/hcp_e2e.log" 2>&1
+  ( cd "$VTI_HCP14" && CARGO_TARGET_DIR="$LAB_DIR/target" HEAVY_WAIT="${HEAVY_WAIT:-1800}" cargo test --locked -p vta-mcp --features hcp-e2e -- hcp_e2e --nocapture ) > "$LAB_DIR/hcp_e2e.log" 2>&1
   rc=$?
 else rc=skipped; fi
 node -e '

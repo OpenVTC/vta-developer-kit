@@ -7,7 +7,7 @@ import { signerFromPrivateKey, signTrustTask } from "@openvtc/trust-tasks-proof"
 import { connectVtaViaMediator } from "@openvtc/vti-didcomm-js";
 import { HcpKitClient, createIdentity, didcommConnector, DidcommWire, DIDCOMM_ENVELOPE, linkOf } from "@vta-developer-kit/hcp";
 
-export const LAB_DIR = process.env.LAB_DIR ?? "/var/tmp/dev-hcplab-2026-12-20";
+export const LAB_DIR = process.env.LAB_DIR ?? "/tmp/hcplab";
 export const VTA_HOST = process.env.VTA_HOST ?? "vta.hcplab.test";
 export const MEDIATOR_HOST = process.env.MEDIATOR_HOST ?? "mediator.hcplab.test";
 export const FRONT_PORT = process.env.FRONT_PORT ?? "18443";

@@ -4,8 +4,8 @@
 set -euo pipefail
 umask 002
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-export LAB_DIR="${LAB_DIR:-/var/tmp/dev-hcplab-2026-12-20}"
-export STARTER="${STARTER:-/srv/dev/code/openvti/openvti-starter}"
+export LAB_DIR="${LAB_DIR:-/tmp/hcplab}"
+export STARTER="${STARTER:?set STARTER to a checkout of openvti-starter}"
 export VTA_IMAGE="${VTA_IMAGE:-vta:0.100.0-0faeda7d}"
 export MEDIATOR_IMAGE="${MEDIATOR_IMAGE:-mediator:0.57.0-f00e34d5}"
 export REDIS_IMAGE="${REDIS_IMAGE:-redis:7.4.6-alpine}"

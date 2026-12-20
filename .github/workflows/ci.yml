@@ -42,12 +42,43 @@ jobs:
       - name: TypeScript tests
         run: npm test
 
-  # A change to a contract case must keep both bindings' coverage tests meaningful; they run in `native` above.
-  # Modules, once they exist, are tested here and are never a prerequisite of `native`.
-  modules:
+  # The crates that build on the verifiable-trust-infrastructure (VTI) repository: crates/vta-kit-signin and
+  # modules/connect-service. They need git dependencies on pushed VTI commits (docs/VTI-DEPENDENCIES.md). Until the
+  # repository variables VTI_GIT_URL, VTI_OOB_REV and VTI_CONNECT_REV are set this job is skipped, and `native` above is
+  # the gate. Once they are set, a failure here is a real failure.
+  vti-dependent:
     runs-on: ubuntu-latest
-    if: hashFiles('modules/**/Cargo.toml', 'modules/**/package.json') != ''
+    if: vars.VTI_GIT_URL != '' && vars.VTI_OOB_REV != '' && vars.VTI_CONNECT_REV != ''
     steps:
       - uses: actions/checkout@v4
-      - name: Module tests
-        run: echo "modules arrive with plan step 13"
+      - name: Rust toolchain
+        run: rustup toolchain install stable --profile minimal --component rustfmt clippy && rustup default stable
+      - name: Pin the VTI dependencies
+        run: scripts/pin-vti.sh --url "${{ vars.VTI_GIT_URL }}" --oob-rev "${{ vars.VTI_OOB_REV }}" --connect-rev "${{ vars.VTI_CONNECT_REV }}"
+      - name: Sign-in crate
+        working-directory: crates/vta-kit-signin
+        run: cargo update && cargo test
+      - name: Browser half of sign-in
+        working-directory: crates/vta-kit-signin
+        run: node --test web/signin.test.js
+      - name: Connect service
+        working-directory: modules/connect-service
+        run: cargo update && cargo test --features fake-vta
+
+  # Every commit of a pull request carries a Signed-off-by trailer (Developer Certificate of Origin).
+  dco:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check sign-offs
+        run: |
+          bad=0
+          for c in $(git rev-list --no-merges "origin/${{ github.base_ref }}..HEAD"); do
+            if ! git show -s --format=%B "$c" | grep -qiE '^Signed-off-by: .+ <.+>$'; then
+              echo "missing Signed-off-by: $(git show -s --format='%h %s' "$c")"; bad=1
+            fi
+          done
+          exit $bad

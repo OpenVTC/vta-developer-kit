@@ -1,6 +1,6 @@
-# Contributing (and notes for agents)
+# Contributing
 
-This file is written to be read by people and by coding agents. It is the repository's CLAUDE.md-style guide.
+This file is the repository's contributor guide, for people and for coding agents alike.
 
 ## What this repository is
 
@@ -26,11 +26,13 @@ defer what code could settle.
 
 ## Commits
 
-- `git commit -s`, signed. Identity `Brendan A. Miller <code+os@brendanmiller.com>` for author, committer and
-  `Signed-off-by`. Never disable signing.
-- No AI, Claude or Anthropic attribution anywhere: commit messages, code comments, docs.
+- Sign off every commit (`git commit -s`): the `Signed-off-by:` trailer is your Developer Certificate of Origin
+  (https://developercertificate.org/) and its name and email must match the commit's author or committer. A pull request
+  with commits that lack it fails the DCO check. Sign commits cryptographically too (SSH or GPG) where you can.
+- Put no tool, assistant or generator attribution lines or bylines in commit messages, code comments or docs.
 - Small commits; conventional titles (`feat(spec): ...`, `test(ts): ...`, `docs: ...`, `ci: ...`).
-- Before opening a PR, check DCO with `dco-identity-check.sh <base>..<head>`.
+- Before opening a PR, check that every commit in `<base>..<head>` has a `Signed-off-by:` matching its author
+  (`git log --format='%an <%ae>%n%b' <base>..<head>`).
 
 ## Tests
 
@@ -45,17 +47,10 @@ defer what code could settle.
 - `packages/signin/web/` is a copy of `crates/vta-kit-signin/web/`: change the crate's file, copy it, and `npm test` in the package
   fails until they match. Sign-in flow cases go once in `spec/signin/cases.json` (a Node test fails if a Rust flow test has no case).
 
-## Heavy runs on the shared machine
+## Heavy runs
 
-This machine is shared. Before a build or full test run check `free -h`, `uptime` against `nproc`, and
-`vartmp-tidy check` (it fails under 20 GiB free on `/`). Run under `umask 002` and nice, through the queue:
-
-```sh
-umask 002; export TMPDIR=/var/tmp/<user>-<topic>-<date>/tmp CARGO_TARGET_DIR=/var/tmp/<user>-<topic>-<date>/target
-nice -n 10 /srv/dev/scratch/bam_bot/heavy-run.sh local <label> -- <command>
-```
-
-Put a `.keep-until` file (ISO date, purpose, owner) in the task directory and remove your build trees at the end.
+A full Rust build of the VTI-dependent crates is large (several hundred crates). Check free memory and disk first, and
+run it niced (`nice -n 10 cargo test`); point `CARGO_TARGET_DIR` at a directory you can delete afterwards.
 
 ## Layout rules
 

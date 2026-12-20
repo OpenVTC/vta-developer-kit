@@ -249,9 +249,9 @@ the same-tier fallback.
 
 **S7-1. A path dependency on a local VTI checkout.** `vti-oob-server`, `vti-common`, `vti-trust-task-server`,
 `vti-specs-core` and `vta-sdk` are path dependencies on a detached worktree of the VTI repository at `6484cd2df`
-(`/srv/dev/code/tessero/verifiable-trust-infrastructure-worktrees/kit-oob`), the `feat/oidc-integration` commit that has
+(reached through `.vti/oob`, see `docs/VTI-DEPENDENCIES.md`), the `feat/oidc-integration` commit that has
 the cookie change. Reason: the cookie change is not on `main` yet (plan, "inbound cookies on `HttpContext`: no Rust sign-in
-until it lands"), and the kit is local only. The paths are absolute so they hold from the main checkout and from kit
+until it lands"), and the kit is local only. The paths go through the git-ignored `.vti/` symlinks (`scripts/link-vti.sh`), so no machine path is tracked and they hold from the main checkout and from kit
 worktrees alike. Fallback, in order: (a) a git dependency on the VTI repository at a commit with the change, once #3389 is
 pushed; (b) the registry version of `vti-oob-server` once it is released with `with_cookies`; (c) carry the cookie change as a patch on a released `vti-oob-server` (a small additive change to `HttpContext`: the
 `with_cookies` constructor and `cookie` reader). It cannot be done kit-side, because `dispatch` reads the connection from the
@@ -366,7 +366,7 @@ same-tier fallback.
 
 **S9-1. The kit carries its own `auth/oob` state machine; it depends on `@openvtc/rp-sdk` 0.4.0 for the rest.** Plan step 9 says to
 bring rp-sdk up to the served versions and depend on it, with the fallback that the kit implements its own. rp-sdk 0.4.0 cannot
-serve them (above), and there is no rp-sdk checkout under `/srv/dev/code`, so changing it is not possible here and is blocked on the
+serve them (above), and there was no rp-sdk checkout on the build machine, so changing it is not possible here and is blocked on the
 `rp-sdk-js` maintainers, as the plan's "Blocked on whom" table says. So the fallback is taken for the state machine (`host.ts`,
 `records.ts`, `wire.ts`) and rp-sdk is used for what does not depend on the versions (list above). rp-sdk is pinned exactly
 (`0.4.0`). `test/web.test.ts` fails the day rp-sdk's `OOB_TYPES` stops being 0.1: that is the signal to adopt its service and
@@ -522,7 +522,7 @@ state `offered | granted | ended`; `no-push` (the handed-over offer waited its 7
 Time is the client's `Clock` in milliseconds, so the 75 minute wait and the code's expiry run on the virtual clock in tests.
 
 **A10d-8. A clean checkout has no `node_modules`.** This worktree's `node_modules` is a copy of `feat/step-4`'s (same
-lockfile); `npm ci` is the normal route and queues behind the heavy-run lock.
+lockfile); `npm ci` is the normal route.
 
 ## Acceptance (plan step 10, the parts testable here), and what holds each
 
@@ -643,7 +643,7 @@ step 13:** none is named; a language with no native library has no way in withou
   and a client made `with_wire` (the library's test hook) does not start the notice listener a connected one starts. See S13-6.
 - **The reference wire.** `with_wire` and `HcpWire` are public under the library's `test-support` feature. The service's fake VTA uses
   them; a build without the `fake-vta` feature does not enable the hook and cannot reach a fake.
-- **A Python Trust Tasks library.** The note names it as the VTI team's plan (3.6, 5, 6); a search of `/srv/dev/code` found none, and
+- **A Python Trust Tasks library.** The note names it as the VTI team's plan (3.6, 5, 6); a search of the build machine's checkouts found none, and
   no network search was made. So step 12 proper cannot start; see S12-1.
 - **`--listen` in `vti-mcp-common`** (`listen.rs`, as the note cites): loopback only, a bearer secret. The service takes the same two
   rules; its start-up refuses anything else.
