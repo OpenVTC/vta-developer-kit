@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  # The native core must stand without any module (design note section 3.1, rule 5).
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Delete modules/
+        run: rm -rf modules
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Rust toolchain
+        run: rustup toolchain install stable --profile minimal --component rustfmt clippy && rustup default stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-${{ hashFiles('Cargo.lock') }}
+      - name: Rust format
+        run: cargo fmt --all -- --check
+      - name: Rust clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Rust tests
+        run: cargo test --workspace
+      - name: Install
+        run: npm ci
+      - name: TypeScript typecheck
+        run: npm run typecheck
+      - name: TypeScript tests
+        run: npm test
+
+  # A change to a contract case must keep both bindings' coverage tests meaningful; they run in `native` above.
+  # Modules, once they exist, are tested here and are never a prerequisite of `native`.
+  modules:
+    runs-on: ubuntu-latest
+    if: hashFiles('modules/**/Cargo.toml', 'modules/**/package.json') != ''
+    steps:
+      - uses: actions/checkout@v4
+      - name: Module tests
+        run: echo "modules arrive with plan step 13"
