@@ -1,0 +1,19 @@
+[package]
+name = "vta-kit-interface"
+version = "0.0.0"
+description = "The SDK interface for native HCP: types, errors, link and number helpers, an in-memory fake, and the contract runner."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[features]
+default = ["fake"]
+# The in-memory fake and the contract runner. A real implementation's tests turn it on as a dev-dependency feature.
+fake = []
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
