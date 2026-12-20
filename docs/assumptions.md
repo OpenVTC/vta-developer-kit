@@ -90,3 +90,131 @@ in a throwaway copy with `modules/` deleted (see the report). Fallback: pin by d
 
 **A16. Repository metadata.** `repository` in `Cargo.toml` names `https://github.com/OpenVTC/vta-developer-kit`, the place
 the note (§G1) says the maintainers will create. Nothing is pushed.
+
+---
+
+# Assumptions, step 4 (TypeScript library, HCP)
+
+Written 2026-12-19, branch `feat/step-4` (`packages/hcp`). Same form as step 1: what was investigated, then each assumption
+with where it is used, why, and the same-tier fallback. The design note (`native-hcp-developer.md` §2, §3.2, §3.3, §3.5)
+wins over this file.
+
+## Investigated (read, not assumed)
+
+- **Published packages, exact versions installed** (`npm view` and the lockfile, 2026-12-19): `@openvtc/trust-tasks` 0.32.2,
+  `@openvtc/trust-tasks-proof` 0.2.11, `@openvtc/trust-tasks-tsp` 0.3.3 (pulls `@openvtc/vti-tsp-js` 0.4.0; 0.5.0 is current but
+  the TSP package pins `^0.4.0`), `@openvtc/vti-didcomm-js` 0.18.0, `@noble/curves` 2.5.1, `@noble/hashes` 2.5.1, `ajv` 8.20.0,
+  `ajv-formats` 3.0.1. `@openvtc/rp-sdk` 0.4.0 is sign-in (steps 7 and 9) and is not used here. The package versions in
+  `packages/hcp/package.json` are pinned exactly for the four `@openvtc` packages.
+- **The HCP payloads are in `@openvtc/trust-tasks`** (`hcp/*/payload`, with `PAYLOAD_SCHEMA`, `RESPONSE_PAYLOAD_SCHEMA` and
+  `TYPE_URI`), so no generator is run and no URI is typed by hand. The client sends `grants/request` 0.3, `entries/query` 0.1,
+  `entries/get` 0.3, `entries/create` 0.2, `entries/revise` 0.3, `entries/withdraw` 0.3, `grants/read-own` 0.1,
+  `grants/relinquish` 0.1, `shares/report` 0.1 and reads `grants/revoked` 0.1: the versions `vta-hcp-client` pins
+  (`uris.rs`), plus create 0.2 (the Rust client has none).
+- **A decline, a timeout, an ended thread and a refused policy are one `permissionDenied` with one fixed message** (request 0.3
+  "Errors": "so a client cannot tell a decline from an unknown person"). See S4-2.
+- **Create's idempotency key is the document `id`** (create 0.2 "Repeated requests"): there is no key member in the payload.
+  The interface's `idempotencyKey` is mapped to a deterministic `urn:uuid` (S4-6).
+- **The published proof verifier is `did:key` only** (`DataIntegrityProofVerifier` doc comment). A VTA's DID is a
+  `did:webvh`, so the client verifies a VTA's proof against the key in its resolved document (`src/proof.ts`).
+- **VTI-LNK-060** read in `dtgwg-vti-spec` `spec/07a-links.md`; the `vta-answer` task in `spec/vta-answer-task`
+  (`a3c3f1c35`), including "what the site checks" and its rule that a signed answer is the only kind that counts.
+- **The grant store** mirrors `vta-sdk/src/session/records.rs` and `vta-hcp-client/src/grants.rs` on `feat/hcp-2`
+  (`ea9f812a4`): the AES-256-GCM envelope, its associated data, the record shape, the index written after the record, the file
+  name `sessions.json` and its map-of-envelopes shape. The Rust and TypeScript files should open each other's records; that
+  is **not tested** (no cross-language run was made).
+- **`@openvtc/vti-didcomm-js` has a mediator client** (`connectVtaViaMediator`, `MediatorSession`); the DIDComm leg to a real
+  VTA is built on it (`src/connector.ts`). There is no TSP session over a mediator in the published packages (only the sealed
+  message: `trust-tasks-tsp`'s `packTrustTask`/`unpackTrustTask`).
+
+## Assumptions
+
+**S4-1. `ProviderControl` may be asynchronous.** The step 1 interface made `decide`, `revoke`, `advance` and `addDirective`
+return `void`. A real provider sends a document (a revocation notice is pushed and acknowledged), so the four now return
+`void | Promise<void>`, and the contract runner awaits them (commit `eb9b9e3`; the in-memory fake and the Rust runner are
+unchanged, and A8 already put `ProviderControl` in the binding, not the interface). Fallback: keep it synchronous and make the
+fake VTA deliver a notice by a direct call, skipping the wire.
+
+**S4-2. The wire cannot tell "declined" from "denied" (a wrong number).** Both are the provider's one `permissionDenied`.
+The client reports: a refusal on the first submission as `not-connected` (reason `denied`: the provider's policy); a refusal
+after the hold lifetime (300 s, provider policy, configurable) as `expired`; any other refusal of a held request as
+`declined`; and `denied` only when the provider says so in `details.reason: "denied"`, an extension no published provider
+sends. The fake VTA sends it, which is how the contract's "wrong number" case runs. **Consequence:** against a real VTA a wrong
+number reads as `declined`, not `not-connected`; both end the connection with no grant. Fallback: drop `denied` from the
+interface and from the wrong-number case, or have the VTA's decline carry a machine-readable reason (a spec change).
+
+**S4-3. Legs.** TSP is preferred over DIDComm when the VTA advertises both and the host can open it (as `vta-hcp-client`'s
+`choose_leg`); a mediator is a DID (anything else is not routable). The two wires are tested against the fake VTA with the real
+crypto (sealed TSP frames, authcrypt DIDComm messages) and a function call for the mediator hop. **Only the DIDComm leg has a
+real mediator connector** (`didcommConnector`, on the published `connectVtaViaMediator`); a TSP carrier over a mediator
+(a TSP relationship on the same socket) is the host's to supply and none is provided, so the connector's `legs` is DIDComm
+only. Neither real connector was run against a real VTA or mediator. Fallback: ship TSP when `vti-tsp-js` has a session.
+
+**S4-4. A grant record's `confirmed` is the visitor's confirmation.** The Rust record's `confirmed` means "the VTA has answered
+under it since it was written"; the note (§3.2, §3.5) says the record holds "whether it is confirmed" and the contract wants
+an unconfirmed connection to reappear unconfirmed. The TypeScript record keeps the visitor's confirmation; "the VTA has answered"
+is the client's in-memory `checked` flag (a restored grant is read at the VTA, `read-own`, before it is served from). The
+record also holds the `label`. Fallback: two fields.
+
+**S4-5. A record that cannot be read ends its handle as `revoked`.** The interface has no "unreadable" reason (Rust has
+`EndReason::Unreadable`); `revoked` is the nearest: the grant is gone, ask the person again. Same for a persistent record
+(P2, not handled here). Fallback: add an `endedReason` value.
+
+**S4-6. `createEntry`.** The idempotency key maps to the document id: `urn:uuid` of a v5-style hash of
+`create:<grantId>:<key>`; a retry of the same content reuses the first attempt's `issuedAt`, so it is the same signed
+document and the provider answers it from its duplicate-execution record; the same key with other content reuses the id with
+new content and the provider says `idConflict`. The entry is written as `person-declared` General Context content with
+`record.provenance.source = "application:<label>"` and the grant's subject pseudonym; the interface has no field for
+`assertion`, so there is no choice to make. `reviseEntry` and `withdrawEntry` carry fixed reasons ("Revised by the
+application.", "Withdrawn by the application."), which HCP requires. `query` sends the category (or `all context`) as its
+`query` text. Fallback: add `assertion`, `reason` and `query` to the interface requests.
+
+**S4-7. The "which VTA?" answer.** The signed `hcp/grants/vta-answer/0.1` task is accepted as the spec's "what the site
+checks" says (recipient is the code's `did:peer`, proof verifies against a key the issuer's document lists for authentication,
+`payload.requestId` is the code's id, `issuedAt` not in the future, `expiresAt` not past, host rules on the issuer and its
+document, first one wins). **Keyring's private `{ id, vtaDid, decision }` is also accepted by default** (`acceptLegacyAnswer`,
+true), because the wallet sends nothing else today and note §3.3 says P0 uses Keyring's conventions as they are; it is
+unauthenticated, so the visitor's confirmation is what stands behind it. A legacy "no" ends the scan `declined` (anyone who
+knows the one-time id can send it; the id is shown only on the visitor's screen). Fallback: set `acceptLegacyAnswer: false`
+when the wallet sends the signed task. The Type URI of the answer is the spec branch's; if the published URI differs it is one
+constant (`VTA_ANSWER_TYPE_URI`).
+
+**S4-8. The site's `did:peer`.** `did:peer:2` with an Ed25519 authentication key (`V`), an X25519 key agreement key (`E`)
+and a `dm` service on the site's mediator. Keyring's code reader accepts only `[A-Za-z0-9._:%=-]` in the DID, so a service block
+whose base64url form contains `_` is spelled another way until it has none. The inbox that listens at the `did:peer` through
+the mediator (`AnswerInbox`) is the host's: **no real inbox is provided**, and `MediatorSession` refuses an unauthenticated
+(anoncrypt) frame, which the signed task's carriage allows. Fallback: a host-written inbox; or the typed VTA address of §3.3.
+
+**S4-9. Time and waiting.** The client takes a `Clock` (`now`, `sleep`, optional `after`); tests use a virtual clock whose
+`sleep` advances it, so `waitForGrant` runs without waiting. `waitForGrant` resubmits at each next step's `retryAfter` (1 s if
+none) until `timeoutSeconds`. A granted connection's expiry is a timer on the real clock and a check on every use. A grant is
+never taken to last more than 24 hours past the time the client saw it, whatever the VTA says. A held request is not expired
+locally: the VTA is asked (S4-2).
+
+**S4-10. Replies are trusted only when checked.** A reply is believed only if its issuer is the VTA's DID, its recipient is
+the client, its thread is the request's, its proof verifies, its type is the request's response, a next step or an error, and
+its payload satisfies the pinned schema (`ajv`). Anything else is reported as `unreachable` (fixed text), and no connection or
+grant comes of it. A reply's `message` and `details` are never copied into an error.
+
+**S4-11. The demo runs headless.** `examples/demo-site/setup.real.js` is the only new source; `app-core.js`, `main.js`,
+`index.html`, `serve.mjs` and `style.css` are as step 1 shipped them. The real client uses Node's `node:crypto` (sealing, ids,
+hashes), so the browser page cannot import it and the real-client run is a Node test over the same `createVisit`, against the
+local fake VTA with a simulated phone. The demo package's `test` script also builds `packages/hcp`, and its `package.json`
+gains `@vta-developer-kit/hcp` as a dev dependency (packaging, not source). Fallback: a browser build of `packages/hcp` with
+Web Crypto, or a demo server that runs the client and the page talks to it.
+
+**S4-12. Grant store backends.** The store takes the host's `RecordBackend`: a file (`FileBackend`, mode 0600, atomic rename,
+plaintext, so a seal key is required), memory (for tests), or the host's own wrapper over an OS keychain or vault declared
+`secret-store`. Node has no OS-keyring API in its standard library, so none is bundled; the Rust `SessionStore`'s default
+backend choice ("OS keyring, Azure, a file only by explicit choice, or refusal") has no TypeScript counterpart yet. With no
+store configured nothing is kept and a restart means connecting again. Fallback: bundle a keyring dependency.
+
+**S4-13. Nothing in this step is an interface change but S4-1.** `HcpClient`, the types and the errors are step 1's. The
+connect scan (`startConnectScan`), `restoreGrants`, `checkClocks`, `close` and `threadOf` are on the implementation, not the
+interface.
+
+## Not run
+
+No real VTA, mediator or phone. Specifically not run: the DIDComm connector against a real mediator; any TSP carrier over a
+mediator; the site's inbox on a mediator; the signed answer from a real wallet or VTA; the Rust store opening a TypeScript
+record (or the reverse); the demo in a browser on the real client.
