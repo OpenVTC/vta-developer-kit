@@ -70,8 +70,10 @@ fn the_shared_fetch_vector_is_the_rust_clients_fixture() {
     let link = v["code"]["link"].as_str().expect("link");
     assert!(link.starts_with("https://link.trustoverip.org/t#_from=did:peer:2."));
     assert!(link.contains("&_type=/vti/flow/hcp-fetch/0.1"));
-    assert!(v["code"]["linkFromSite"]
-        .as_str()
-        .expect("site link")
-        .ends_with("&_c=site"));
+    assert!(
+        v["code"]["linkFromSite"]
+            .as_str()
+            .expect("site link")
+            .ends_with("&_c=site")
+    );
 }
