@@ -28,7 +28,12 @@ export const REQUEST = { label: "Test site", categories: ["travel_preferences"],
 export class RecordingWire implements HcpWire {
   readonly transport: "tsp" | "didcomm";
   readonly sent: Doc[] = [];
+  /** The carrier thread each inbound document arrived on, as the site told the wire. */
+  readonly threads = new Map<string, string>();
   closed = false;
+  inboundThread(document: Doc, thread: string): void {
+    for (const key of [document.threadId, document.id]) if (typeof key === "string") this.threads.set(key, thread);
+  }
   constructor(transport: "tsp" | "didcomm" = "tsp") {
     this.transport = transport;
   }
