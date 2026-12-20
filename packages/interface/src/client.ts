@@ -43,17 +43,21 @@ export interface HcpClient {
  * implements it directly; a real implementation's tests implement it over a local fake VTA.
  */
 export interface ProviderControl {
-  /** The person answers: "approve", "decline" (a no), or "deny" (a wrong number or a policy refusal). */
-  decide(connection: ConnectionId, decision: "approve" | "decline" | "deny"): void;
+  /**
+   * The person answers: "approve", "decline" (a no), or "deny" (a wrong number or a policy refusal).
+   * The control methods may be asynchronous (a real implementation's provider sends documents); the contract runner
+   * awaits each one before its next step.
+   */
+  decide(connection: ConnectionId, decision: "approve" | "decline" | "deny"): void | Promise<void>;
   /** The provider or the person revokes the grant. */
-  revoke(connection: ConnectionId): void;
+  revoke(connection: ConnectionId): void | Promise<void>;
   /** Let the provider's clock pass; expiries fire. */
-  advance(seconds: number): void;
+  advance(seconds: number): void | Promise<void>;
   /** The next remote operation fails with this HCP code (consumed once). */
   failNext(code: "invalid-token" | "credential-invalid" | "subject-unavailable" | "rate-limited" | "unsupported-version"): void;
   setReachable(reachable: boolean): void;
   /** Queue a directive to arrive with the next query, get or read-own. */
-  addDirective(connection: ConnectionId, text: string): void;
+  addDirective(connection: ConnectionId, text: string): void | Promise<void>;
   /** Access tokens the provider has issued. For tests only: a caller never sees them. */
   issuedTokens(): string[];
   /** How many write operations (create, revise, withdraw, report) reached the provider. */

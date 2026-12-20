@@ -82,13 +82,13 @@ export async function runCase(
         const id = (): ConnectionId => handle(s, vars);
         switch (s.provider) {
           case "decide":
-            provider.decide(id(), s["decision"] as "approve" | "decline" | "deny");
+            await provider.decide(id(), s["decision"] as "approve" | "decline" | "deny");
             break;
           case "revoke":
-            provider.revoke(id());
+            await provider.revoke(id());
             break;
           case "advance":
-            provider.advance(s["seconds"] as number);
+            await provider.advance(s["seconds"] as number);
             break;
           case "failNext":
             provider.failNext(s["code"] as Parameters<ProviderControl["failNext"]>[0]);
@@ -97,7 +97,7 @@ export async function runCase(
             provider.setReachable(s["value"] as boolean);
             break;
           case "addDirective":
-            provider.addDirective(id(), s["text"] as string);
+            await provider.addDirective(id(), s["text"] as string);
             break;
           case "assertNothingWritten":
             if (provider.writesReceived() !== 0) throw new Error(here(i, `${provider.writesReceived()} writes reached the provider`));
