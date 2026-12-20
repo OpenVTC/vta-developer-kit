@@ -95,3 +95,22 @@ test("the connector's reply is an authcrypt message with `thid`, forwarded throu
   void buildForward;
   void pack;
 });
+
+test("the open offer tells the wire which thread the fetch arrived on, so the hand-over answers it there", async () => {
+  const { createOfferRig, OpenVta, tspVia, VTA_MEDIATOR } = await import("../src/testing/index.js");
+  const rig = await createOfferRig();
+  const vta = new OpenVta(0x41);
+  rig.reachable(vta, tspVia(VTA_MEDIATOR));
+  const fetch = rig.fetch(vta);
+  await rig.offer.handleInbound(fetch, undefined, "dc-thread-1");
+  assert.equal(rig.wire.threads.get(String(fetch.threadId)), "dc-thread-1");
+  assert.equal(rig.wire.sent.length, 1, "and the hand-over was sent");
+});
+
+test("a DidcommWire told the thread of a document answers it there", async () => {
+  const { link, calls } = recordingLink();
+  const wire = new DidcommWire(link);
+  wire.inboundThread(FETCH, "dc-thread-3");
+  await wire.send(ANSWER);
+  assert.deepEqual(calls.map((c) => [c.how, c.thid]), [["reply", "dc-thread-3"]]);
+});
