@@ -21,13 +21,15 @@ wins over the plan, and over this repository when they disagree.
 | `crates/vta-kit-signin` | Rust sign-in (step 7): `OobHost` over `vti-oob-server` with a pluggable record store, the service's DID document, the browser half (`web/`), and `examples/serve.rs`. Its own workspace, built on a local VTI checkout (see below) |
 | `packages/signin` | TypeScript sign-in (step 9, `@vta-developer-kit/signin`): the same host, door, cookies and DID document with no Rust process, over `@openvtc/rp-sdk`, and the browser half (a copy of the crate's `web/`, kept identical by a test). `spec/signin/cases.json` holds the shared flow cases |
 | `examples/demo-site` | A demo site on the interface. Its source holds no task URI, key or token. `setup.js` runs it on the fake; `setup.real.js` on the real client (headless) |
-| `modules/` | Optional modules (connect service, OIDC bridge) arrive here later. Nothing native may depend on it; CI deletes it |
+| `modules/connect-service` | The connect service (step 13): the interface as JSON on loopback for a language with no native library, in Rust on `vta-hcp-client`. Its own workspace, built on a local VTI checkout (see `modules/connect-service/README.md`). **Proof stops at the service.** Nothing native may depend on `modules/`; CI deletes it |
+| `spec/connect-service/` | The service's API (`api.md`), its language-neutral cases (`cases.json`) and which contract cases run through it (`contract-map.json`) |
+| `examples/python-connect` | Step 12's fallback: a Python client of the connect service (standard library only), an example and tests. The native Python client waits on the upstream Python Trust Tasks library |
 | `docs/` | `assumptions.md`: what was assumed, why, and the same-tier fallback |
 | `scripts/` | `test-native.sh` runs what CI runs |
 
-Later steps slot in beside these: steps 7 and 9 sign-in crates and packages,
-step 12 `packages/python` or `crates/`-adjacent Python, step 13 `modules/connect-service`. Each passes the same contract
-cases by supplying a provider control (see `spec/interface.md`).
+Later steps slot in beside these: step 12 `packages/python` (blocked on the upstream Python library; until then Python uses
+`examples/python-connect` on the connect service of step 13). Each passes the same contract cases by supplying a provider
+control (see `spec/interface.md`).
 
 ## Native first
 

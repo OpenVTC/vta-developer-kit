@@ -611,3 +611,125 @@ All in `packages/hcp/test/persistent.test.ts`.
 
 No real VTA, mediator or wallet: the wallet's `hcp/grants/elect` and a real provider's renewal codes and horizon were not
 exercised; the fake VTA stands in. The Rust client and this one were not run against each other's stores.
+
+# Assumptions, steps 13 and 12 (the connect service, and the Python fallback)
+
+Written 2026-12-19, branch `feat/step-13` (off kit `feat/step-9` 8d44176, with `feat/step-14` 9995924 merged in; step 7 came in
+through step 9). Plan step 13 (the connect service, `modules/connect-service`) and the step 12 fallback (a Python example client of
+the service, `examples/python-connect`). The design note wins over this file. **Plan fallback for step 12:** Python applications use
+the connect service until the upstream Python Trust Tasks library exists (note section 3.1, rule 8; plan step 12). **Plan fallback for
+step 13:** none is named; a language with no native library has no way in without the service.
+
+## Investigated (read, not assumed)
+
+- **Order.** The note (3.1, rule 8) and plan (step 13) put the service after every native step except step 12, which waits on an
+  upstream library. This branch holds steps 1, 4, 7, 9, 10 (the parts testable here) and 14, so it starts as the plan says.
+  Nothing outside `modules/` depends on it: its own Cargo workspace root (`[workspace]` in its manifest; the root workspace members are
+  `crates/*`), no npm workspace names it. Checked by running the native tests with `modules/` deleted (see "Acceptance").
+- **The Rust library** (`vta-hcp-client`, VTI `feat/hcp-14` 630059969) was read for what the service can stand on. It gives grants kept
+  across a restart (`GrantStore`, `restore_grants`), persistent grants, the notice listener and `confirm_grant`. It does **not** give a
+  kit-interface client: the kit's Rust interface crate has the trait and the in-memory fake only, and no plan step writes a Rust
+  client of the interface (a Rust application uses the library directly). So the interface's rules (unconfirmed gating, one error
+  vocabulary, handles, events, the hold and the 24-hour cap) are written in `connector.rs`, in the module, over the library. They are
+  the TypeScript client's rules (`packages/hcp/src/client.ts`), ported.
+- **What the library hides** (read in `client.rs`, `error.rs`, `observe.rs`): a refusal's `retryAfter` is not in `HcpError::Refused`;
+  `EndReason::Refused` does not say a "no" from an expired hold; there is no clock to inject (it reads the real time for token ends);
+  and a client made `with_wire` (the library's test hook) does not start the notice listener a connected one starts. See S13-6.
+- **The reference wire.** `with_wire` and `HcpWire` are public under the library's `test-support` feature. The service's fake VTA uses
+  them; a build without the `fake-vta` feature does not enable the hook and cannot reach a fake.
+- **A Python Trust Tasks library.** The note names it as the VTI team's plan (3.6, 5, 6); a search of `/srv/dev/code` found none, and
+  no network search was made. So step 12 proper cannot start; see S12-1.
+- **`--listen` in `vti-mcp-common`** (`listen.rs`, as the note cites): loopback only, a bearer secret. The service takes the same two
+  rules; its start-up refuses anything else.
+
+## Assumptions
+
+- **S13-1 (the library by path).** `modules/connect-service/Cargo.toml` depends on `vta-hcp-client` by path on
+  `.../verifiable-trust-infrastructure-worktrees/kit-connect`, a **detached worktree of 630059969** made for this step (`git worktree
+  add --detach`). Reason: the library is not published with persistent grants and `hcp-14` must not be touched. **Fallback:** a git
+  dependency on the VTI branch, or the crates.io release once there is one; the manifest line changes, nothing else. The worktree
+  stays in place, as step 7's `kit-oob` does: the module's build needs it. Remove it with
+  `git -C <VTI repo> worktree remove .../kit-connect` once the dependency is a published one.
+- **S13-2 (loopback TCP, not a Unix socket).** The note allows "a Unix socket or loopback". Chosen: loopback TCP, because the
+  callers include Python's `urllib` and test tools, none of which take a socket path without a custom handler. **Fallback:** a Unix
+  socket listener beside it (axum serves both); the secret stays required.
+- **S13-3 (one client per VTA, identities sealed in a state directory).** Each person has their own VTA, so the service holds one
+  `HcpClient` per VTA DID, each with its own `did:key` identity (the mediator permits one socket per DID), minted on first use and kept
+  with the grants in a `RecordStore` (plaintext file backend, **AES-256-GCM sealed** under a 32-byte `seal.key` of mode 0600 that the
+  service makes in its state directory). Reason: the file backend is the one that needs no desktop keyring on a server; the library
+  refuses to write without a seal key. **Fallback:** the library's other backends (OS keyring, Azure Key Vault) through
+  `RecordStore::new`, or a seal key the operator supplies in the environment. Losing the directory or the key loses the kept
+  connections (the people connect again).
+- **S13-4 (labels and names).** A connection's `label` is the caller's (the contract expects it back); the configured application
+  name (`--app-name`) is what `discover` reports and what the service gives as the source of an entry the application writes. The
+  library keeps no label with a grant, so a connection restored after a restart shows the configured name. **Fallback:** keep the
+  label in the service's own sealed record, or show only the configured name.
+- **S13-5 (the connection id is the library's handle).** One namespace, nothing to map, and the same id after a restart. A handle is
+  random (`hcp-` and 12 hex digits) and opens nothing without the secret.
+- **S13-6 (gaps in the library, reported not worked around).** (a) `retryAfter` of a rate-limited refusal is lost in `HcpError::Refused`,
+  so the service answers `subject-unavailable` and the two contract cases that need `rate-limited` do not map
+  (`spec/connect-service/contract-map.json`). (b) A refusal does not say whether the person said no or the hold passed: the service
+  keeps its own 300-second hold (configurable, `--hold-seconds`) as the TypeScript client does, and reads a refusal as `declined`
+  inside it and `expired` after it. (c) The library reads real time for token ends: the service keeps its own clock for the hold and for
+  a grant's end (the system clock; the fake VTA's in tests), and reads `expired` itself, ahead of the library. A token the VTA refuses
+  after the grant's end (as recorded or as answered) reads `expired`, not `revoked`. (d) `with_wire` clients start no notice listener:
+  the test build pumps the wire into `handle_inbound` itself (`pump_inbound`); a real, connected client starts its own. **Fallback
+  for all four:** the same fields added to the library (a change in the VTI repository, small and local to `client.rs`).
+- **S13-7 (what a restart keeps).** Granted connections, with their confirmed state, as the library keeps them (written before the
+  grant is reported). A request undecided when the service stopped is not kept (the library does not keep pending slots); the
+  application asks again. Ended connections are not listed after a restart. Handled revocation notices are remembered in memory only
+  (the library's default `NoticeLog`): a notice the mediator re-delivers after a restart is handled again, and ends a handle that the
+  read-own check at restore had already ended, with no second event (one terminal event per connection). **Fallback:** a `NoticeLog`
+  over the record store.
+- **S13-8 (events are a cursor).** `onEvent` over HTTP is a long poll with a cursor, not a stream: `{after, waitSeconds}`, the last
+  1000 events kept in memory, a new subscription starting at the newest. Reason: every language has HTTP and a loop; none needs a
+  streaming library. A caller that is slow loses the oldest events and still sees the terminal state in `connections`. **Fallback:**
+  server-sent events on a second route.
+- **S13-9 (limits).** Secret at least 24 characters; bodies at most 64 KiB; `Host` must be loopback (a rebinding page is refused); a
+  failed authentication is not rate-limited and not logged with the caller's input. Reason: the service is reachable by local
+  processes only, and any of them can try; a secret of that length is not guessed over loopback in practice, and a delay would only
+  slow honest callers. **Fallback:** a short delay after repeated failures.
+- **S13-10 (persistent grants).** `grantType: persistent` is `not-supported`, as the interface says (rule 6). The library can do it
+  (step 14) and the TypeScript client exposes `requestAccessPersistent` beside the interface. **Fallback:** the same extra operation
+  on the service, one line in `connector.rs` calling `request_access_persistent`; left out because the interface is the contract
+  and the Python example needs a temporary grant.
+- **S13-11 (the target is a VTA the application names).** Neither the connect scan nor one scan is offered, so a "wrong number" cannot
+  arise and `denied` appears only when the VTA refuses a first request. **Fallback:** the connect scan operation on the same
+  routes once a use needs it; the library has `ConnectScan`.
+- **S13-12 (the module's tests are not in the kit's native CI).** They need the VTI tree (as the Rust sign-in crate's do, S7-1) and
+  the `fake-vta` build. The kit CI runs the native tests with `modules/` deleted and does not build the module. **Fallback:** a
+  separate CI job on a runner with the VTI checkout.
+- **S13-13 (the fake VTA is a test double).** It does not verify the proof on what the service sends, replies unsigned (the library
+  accepts that from a VTA it holds no resolver for; the revocation notice it pushes is signed, as the library checks), and keeps one
+  4-hour grant per request. It is a separate process so that the service can be killed and started while the VTA stays. It proves the
+  service's behaviour, not a real VTA's.
+- **S12-1 (step 12 proper is blocked).** The native Python client is to be built on the VTI team's Python Trust Tasks library with
+  DIDComm and TSP bindings; none exists in the trees searched. Nothing is written for it. **When it exists**, the contract tests run
+  on it as they run on the service: the engine in `examples/python-connect/tests/engine.py` reads `spec/contract/cases.json` and
+  `spec/vectors/` and drives a client through the provider control of the fake VTA (`decide`, `revoke`, `advance`, `failNext`,
+  `setReachable`, `addDirective`, plus the token search and the writes count). The native client then supplies the same provider
+  control by a fake VTA of its own (a Python port of `modules/connect-service/src/fake/vta.rs`, or the Rust fake over HTTP), and the
+  engine's `call` goes to the client's methods in place of the HTTP primitive. The Python demo of the step ("connects, reads, survives
+  a restart, is revoked") is `examples/python-connect/example.py` and `tests/test_example.py` with the transport replaced.
+- **S12-2 (the example is standard library only).** `urllib` and `unittest`, no packages, Python 3.9 or later (the tests use
+  `str.removeprefix`, so 3.9). Reason: the point of the fallback is an application with no install step. **Fallback:** none needed.
+
+## Acceptance (plan step 13), and what holds each
+
+| Plan bullet | Test |
+|---|---|
+| Passes the contract tests over its local API | `modules/connect-service/tests/contract.rs` (every case of `spec/contract/cases.json` except the three named in `spec/connect-service/contract-map.json`, with the reason each); the same cases in `examples/python-connect/tests/test_cases.py` |
+| No response or log holds a token | the contract harness searches every service and fake-VTA log, per case, for each token the VTA issued; `tests/safety.rs` `no_token_is_in_a_response_a_log_or_a_file_in_the_clear` also searches every response, the state directory's files (raw) and a restart; the connect-service case `a-token-is-in-no-response`; a control shows the search finds a token that is put there |
+| Refuses a non-loopback address | `tests/safety.rs` `a_non_loopback_address_is_refused` (`0.0.0.0`, a LAN address, `::`, an IPv6 documentation address: the binary exits 2 and says loopback), and `a_request_for_another_host_is_refused_even_with_the_secret` |
+| Refuses a caller with no or a wrong secret | `tests/safety.rs` (none, wrong, a prefix, one byte added, upper-cased, `Basic`, empty `Bearer`: the same `401`, and the VTA hears nothing); cases `a-call-with-no-secret-is-unauthorized`, `a-call-with-the-wrong-secret-is-unauthorized`, `an-unauthorized-call-does-nothing` |
+| An example in a language with no native library connects, survives a restart and is revoked through it | `examples/python-connect/tests/test_example.py` (Python, against the running service and the fake VTA: connects and shows display-only data, is refused a write until it confirms, survives a crash of the service with the same id and confirmed state and no second request, is told of a revocation, and ends on a revocation made while the service was down) |
+| Native tests pass with `modules/` deleted | `scripts/test-native.sh --delete-modules` in a throwaway worktree: fmt, clippy, the Rust tests and the TypeScript typecheck and tests all passed with `modules/` gone (2026-12-19) |
+
+## Not run
+
+No real VTA, mediator or phone: the service was run only against its fake VTA. Not run: a TSP or DIDComm connection by the service
+(the fake VTA is an HTTP wire in place of the library's session), a real VTA's refusal codes and holds, the persistent-grant path
+through the service, the service under load, and the service on another machine than this one. The Python tests were run with the
+Python 3.14.4 on this machine only (the code uses nothing newer than 3.9). Results on 2026-12-19: the service's Rust tests (`cargo test
+--features fake-vta`) pass (20 API cases, the mapped contract cases, 6 safety tests, the time unit test), fmt and clippy `-D warnings` are clean
+for the fake-vta and the real build; the Python suite (9 tests, the contract subset and the 20 API cases included) passes.
