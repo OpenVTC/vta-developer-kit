@@ -28,7 +28,7 @@ docker logs hcplab-vta-1 2>&1 | grep -ciE "panic" | sed 's/^/vta log panics: /'
 
 if [ "$RUST" = 1 ] && [ -d "$VTI_HCP14" ]; then
   echo "== Rust vta-hcp-client e2e (reference; embedded MockVta and mediator, not the lab stack)"
-  ( cd "$VTI_HCP14" && CARGO_TARGET_DIR="$LAB_DIR/target" /srv/dev/scratch/bam_bot/heavy-run.sh local hcplab-hcp-e2e -- cargo test --locked -p vta-mcp --features hcp-e2e -- hcp_e2e --nocapture ) > "$LAB_DIR/hcp_e2e.log" 2>&1
+  ( cd "$VTI_HCP14" && CARGO_TARGET_DIR="$LAB_DIR/target" HEAVY_WAIT="${HEAVY_WAIT:-1800}" /srv/dev/scratch/bam_bot/heavy-run.sh local hcplab-hcp-e2e -- cargo test --locked -p vta-mcp --features hcp-e2e -- hcp_e2e --nocapture ) > "$LAB_DIR/hcp_e2e.log" 2>&1
   rc=$?
 else rc=skipped; fi
 node -e '
@@ -36,7 +36,7 @@ const fs=require("fs"); const p=process.env.RESULTS_JSON; const r=JSON.parse(fs.
 const log=fs.existsSync(process.env.LAB_DIR+"/hcp_e2e.log")?fs.readFileSync(process.env.LAB_DIR+"/hcp_e2e.log","utf8"):"";
 const rc=process.argv[1]; const m=log.match(/test result: .*/g)||[]; const tests=(log.match(/^test .*(ok|FAILED)$/gm)||[]).join("; ");
 const st= rc==="skipped"?"not-run": (rc==="0" && /\b0 failed/.test(m.join(" ")) && /[1-9]\d* passed/.test(m.join(" ")))?"pass":"fail";
-r.push({id:"7",title:"Rust vta-hcp-client e2e (hcp_e2e, VTI hcp-14): TSP and DIDComm, hold, approve, query, revoke notice, persistent, restart",status:st,detail: st==="not-run"?"skipped (--skip-rust or no hcp-14 worktree)":`cargo rc=${rc}; ${tests}; ${m.join(" ")}. It runs the VTI repo test with its embedded MockVta and mediator, so it is the reference for the Rust client, not a run against this lab stack.`,seconds:0});
+r.push({id:"7",title:"Rust vta-hcp-client e2e (hcp_e2e, VTI hcp-14): TSP and DIDComm, hold, approve, query, revoke notice, persistent, restart",status:st,detail: st==="not-run"?"not run: skipped (--skip-rust), or no hcp-14 worktree. It is a long cargo build of vta-mcp; the shared heavy-run queue can hold it for a long time. Run lab/run.sh without --skip-rust when the queue is free.":`cargo rc=${rc}; ${tests}; ${m.join(" ")}. It runs the VTI repo test with its embedded MockVta and mediator, so it is the reference for the Rust client, not a run against this lab stack.`,seconds:0});
 fs.writeFileSync(p,JSON.stringify(r,null,2));' "$rc"
 node -e 'const i=(n)=>require("child_process").execSync("docker image inspect "+n+" --format {{.Id}}").toString().trim().slice(0,19);
 require("fs").writeFileSync(process.env.LAB_DIR+"/meta.json",JSON.stringify({when:new Date().toISOString(),stack:"vta:0.100.0-0faeda7d "+i("vta:0.100.0-0faeda7d")+", mediator:0.57.0-f00e34d5 "+i("mediator:0.57.0-f00e34d5")+", the starter pins (images consumed, not built); names vta.hcplab.test and mediator.hcplab.test behind a Caddy front with its own CA; DIDComm through the real mediator",note:"One Linux host, one run, a stand-in wallet (the VTA admin did:key and HCP management client). No phone."}))'
