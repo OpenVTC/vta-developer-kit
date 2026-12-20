@@ -15,6 +15,7 @@ import * as fetchRequest01 from "@openvtc/trust-tasks/hcp/grants/fetch-request/0
 import * as fetchRequest from "@openvtc/trust-tasks/hcp/grants/fetch-request/0.2/payload";
 import * as issued from "@openvtc/trust-tasks/hcp/grants/issued/0.1/payload";
 import * as readOwn from "@openvtc/trust-tasks/hcp/grants/read-own/0.1/payload";
+import * as renew from "@openvtc/trust-tasks/hcp/grants/renew/0.1/payload";
 import * as relinquish from "@openvtc/trust-tasks/hcp/grants/relinquish/0.1/payload";
 import * as request from "@openvtc/trust-tasks/hcp/grants/request/0.3/payload";
 import * as revoked from "@openvtc/trust-tasks/hcp/grants/revoked/0.1/payload";
@@ -33,6 +34,7 @@ export const URI = {
   withdraw: withdraw.TYPE_URI,
   readOwn: readOwn.TYPE_URI,
   relinquish: relinquish.TYPE_URI,
+  renew: renew.TYPE_URI,
   report: sharesReport.TYPE_URI,
   revoked: revoked.TYPE_URI,
   fetchRequest: fetchRequest.TYPE_URI,
@@ -53,6 +55,7 @@ const REPLY_SCHEMAS: Record<string, object> = {
   [withdraw.RESPONSE_TYPE_URI]: withdraw.RESPONSE_PAYLOAD_SCHEMA,
   [readOwn.RESPONSE_TYPE_URI]: readOwn.RESPONSE_PAYLOAD_SCHEMA,
   [relinquish.RESPONSE_TYPE_URI]: relinquish.RESPONSE_PAYLOAD_SCHEMA,
+  [renew.RESPONSE_TYPE_URI]: renew.RESPONSE_PAYLOAD_SCHEMA,
   [sharesReport.RESPONSE_TYPE_URI]: sharesReport.RESPONSE_PAYLOAD_SCHEMA,
   [taskError.TYPE_URI]: taskError.PAYLOAD_SCHEMA,
   [nextStep.TYPE_URI]: nextStep.PAYLOAD_SCHEMA,
@@ -66,6 +69,7 @@ const REQUEST_SCHEMAS: Record<string, object> = {
   [withdraw.TYPE_URI]: withdraw.PAYLOAD_SCHEMA,
   [readOwn.TYPE_URI]: readOwn.PAYLOAD_SCHEMA,
   [relinquish.TYPE_URI]: relinquish.PAYLOAD_SCHEMA,
+  [renew.TYPE_URI]: renew.PAYLOAD_SCHEMA,
   [sharesReport.TYPE_URI]: sharesReport.PAYLOAD_SCHEMA,
   [revoked.TYPE_URI]: revoked.PAYLOAD_SCHEMA,
 };
@@ -126,6 +130,10 @@ export function errorCodeOf(payload: { code: string; retryAfter?: string }): Err
   }
 }
 
+/** Whether a renewal refusal says the grant was revoked (otherwise it ran out: `expired`, `renewalLapsed`). */
+export function isRevocationCode(payload: { code: string }): boolean {
+  return /revoked/i.test(tail(payload.code));
+}
 export function isInvalidToken(payload: { code: string }): boolean {
   return tail(payload.code) === "invalidToken";
 }

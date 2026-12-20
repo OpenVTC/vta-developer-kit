@@ -39,6 +39,7 @@ import {
   URI,
   isInvalidToken,
   isPermissionDenied,
+  isRevocationCode,
   replyIsValid,
   requestIsValid,
   toHcpError,
@@ -83,6 +84,8 @@ export interface HcpClientConfig {
 const HOLD_LIFETIME_DEFAULT = 300;
 const DEFAULT_RETRY_SECONDS = 1;
 const MAX_GRANT_SECONDS = 24 * 3600;
+/** A persistent grant's token is renewed when it has less than this left (the Rust client's margin). */
+const RENEW_MARGIN_MS = 60_000;
 
 type Slot = {
   id: ConnectionId;
@@ -101,6 +104,10 @@ type Slot = {
   grant?: Record<string, unknown>;
   token?: Secret;
   tokenExpiresAt?: string;
+  /** The person elected persistence: the token is renewed when it runs out, with the client's key. */
+  persistent?: boolean;
+  /** A renewal in flight, so two calls at once renew once. */
+  renewing?: Promise<void>;
   /** False for a grant restored from the store until the VTA has answered under it. */
   checked: boolean;
   kept: boolean;
@@ -116,7 +123,7 @@ type Reply =
 const ACTIONS = new Set(["read", "write"]);
 
 /** The `hcp/grants/request` payload for what the application asks, or `malformed-request` / `not-supported`. */
-export function requestPayload(request: Omit<AccessRequest, "target">): Record<string, unknown> {
+export function requestPayload(request: Omit<AccessRequest, "target">, options: { persistent?: boolean } = {}): Record<string, unknown> {
   const bad = (): never => {
     throw new HcpError("malformed-request");
   };
@@ -125,7 +132,11 @@ export function requestPayload(request: Omit<AccessRequest, "target">): Record<s
     if (!Array.isArray(list) || list.length === 0 || list.some((x) => typeof x !== "string" || x === "")) bad();
   }
   if (request.actions.some((a) => !ACTIONS.has(a))) bad();
-  if (request.grantType !== undefined && request.grantType !== "temporary") {
+  if (options.persistent) {
+    // Asking for a persistent grant says so itself; a request that says it wants another kind contradicts the call.
+    if (request.grantType !== undefined && request.grantType !== "persistent") bad();
+  } else if (request.grantType !== undefined && request.grantType !== "temporary") {
+    // The interface's `requestAccess` stays temporary-only; `requestAccessPersistent` is the way to ask for more.
     if (request.grantType === "persistent") throw new HcpError("not-supported");
     bad();
   }
@@ -138,6 +149,7 @@ export function requestPayload(request: Omit<AccessRequest, "target">): Record<s
         purposes: request.purposes.map((code) => ({ code, description: code })),
       },
     ],
+    ...(options.persistent ? { grantType: "persistent" } : {}),
   };
   if (!requestIsValid(URI.request, payload)) bad();
   return payload;
@@ -240,9 +252,32 @@ export class HcpKitClient implements HcpClient {
 
   /** `requestAccess` on a thread the caller chose (the connect scan shows it to the person first). */
   async requestAccessOn(request: AccessRequest, threadId: string): Promise<ConnectionInfo> {
+    return this.#requestOn(request, threadId, false);
+  }
+
+  /**
+   * Ask for a connection to keep (`grantType: persistent`). The person decides separately whether to keep it: a grant that
+   * comes back not elected stays temporary (its token kept, ending with it). A kept grant stores no token and is renewed
+   * with the client's key. A `request.grantType` other than `persistent` is `malformed-request`.
+   */
+  async requestAccessPersistent(request: AccessRequest): Promise<ConnectionInfo> {
+    return this.requestAccessPersistentOn(request, `urn:uuid:${randomUUID()}`);
+  }
+
+  /** `requestAccessPersistent` on a thread the caller chose. */
+  async requestAccessPersistentOn(request: AccessRequest, threadId: string): Promise<ConnectionInfo> {
+    return this.#requestOn(request, threadId, true);
+  }
+
+  /** Whether a connection is a kept (persistent) grant. */
+  isPersistent(connection: ConnectionId): boolean {
+    return this.#slots.get(connection)?.persistent === true;
+  }
+
+  async #requestOn(request: AccessRequest, threadId: string, persistent: boolean): Promise<ConnectionInfo> {
     const vta = request?.target?.vta;
     if (typeof vta !== "string" || vta === "") throw new HcpError("malformed-request");
-    const payload = requestPayload(request);
+    const payload = requestPayload(request, { persistent });
     if ([...this.#slots.values()].some((s) => s.thread === threadId)) throw new HcpError("malformed-request");
     const wire = await this.#wireFor(vta);
     const slot: Slot = {
@@ -456,14 +491,21 @@ export class HcpKitClient implements HcpClient {
     for (const { handle, record } of store.loadAll()) {
       if (this.#slots.has(handle)) continue;
       const id = handle as ConnectionId;
-      if (record instanceof GrantStoreError || record.persistent) {
-        // A persistent record is P2's; an unreadable one is not served. Either way the handle ends and the record goes.
-        this.#slots.set(id, this.#endedSlot(id, vtaDid, record instanceof GrantStoreError ? "" : record.label, "revoked"));
+      if (record instanceof GrantStoreError) {
+        // An unreadable record is not served: the handle ends and the record goes.
+        this.#slots.set(id, this.#endedSlot(id, vtaDid, "", "revoked"));
         store.remove(handle);
         this.#emit({ type: "revoked", connection: id });
         continue;
       }
-      const expiresMs = Date.parse(String(record.grant["expiresAt"] ?? record.tokenExpiresAt));
+      // A temporary grant ends with its grant or its token, whichever is first; a persistent one has no end of its own
+      // (`expiresAt` is null) and its token is renewed.
+      const ends = record.persistent
+        ? typeof record.grant["expiresAt"] === "string"
+          ? Date.parse(record.grant["expiresAt"])
+          : NaN
+        : Math.min(Date.parse(String(record.grant["expiresAt"] ?? record.tokenExpiresAt)), Date.parse(record.tokenExpiresAt));
+      const expiresMs = record.persistent ? ends : Number.isFinite(ends) ? ends : 0;
       const slot: Slot = {
         id,
         label: record.label,
@@ -475,11 +517,14 @@ export class HcpKitClient implements HcpClient {
         state: "granted",
         confirmed: record.confirmed,
         access: accessOf(record.grant),
-        expiresAt: Number.isFinite(expiresMs) ? expiresMs / 1000 : 0,
+        ...(record.persistent ? (Number.isFinite(expiresMs) ? { expiresAt: expiresMs / 1000 } : {}) : { expiresAt: Number.isFinite(expiresMs) ? expiresMs / 1000 : 0 }),
         grantId: record.grantId,
         grant: record.grant,
-        token: record.token as Secret,
-        tokenExpiresAt: record.tokenExpiresAt,
+        // A persistent record kept no token: the first use renews.
+        ...(record.token ? { token: record.token } : {}),
+        // A kept grant's token end is not trusted from the record: it is renewed before use.
+        tokenExpiresAt: record.persistent ? "" : record.tokenExpiresAt,
+        persistent: record.persistent,
         checked: false,
         kept: true,
         seenDirectives: new Set(),
@@ -609,6 +654,13 @@ export class HcpKitClient implements HcpClient {
   /** A restored grant is read at the VTA before it is served from. */
   async #ensureChecked(s: Slot): Promise<void> {
     if (s.checked || s.state !== "granted") return;
+    if (s.persistent && this.#tokenRunsOut(s)) {
+      // A kept grant has no token after a restart: the client's key renews it, and a renewal refused covers a revocation.
+      await this.#renew(s);
+      if ((s.state as string) === "ended") return;
+      s.checked = true;
+      return;
+    }
     const wire = await this.#wireFor(s.vta);
     const reply = await this.#exchange(wire, s.vta, URI.readOwn, { accessToken: s.token?.reveal() ?? "" }, {}, s.token?.reveal());
     if (reply.kind === "error") {
@@ -629,6 +681,7 @@ export class HcpKitClient implements HcpClient {
     fixed?: { id: string; issuedAt: string },
     relinquishing = false,
   ): Promise<Record<string, unknown>> {
+    if (s.persistent && s.state === "granted" && this.#tokenRunsOut(s)) await this.#renew(s);
     const token = s.token?.reveal();
     if (token === undefined) throw this.#endedError(s);
     const full = { ...payload, accessToken: token };
@@ -686,24 +739,76 @@ export class HcpKitClient implements HcpClient {
     const grant = p["grant"] as Record<string, unknown> | undefined;
     if (typeof token !== "string" || !grant) throw new HcpError("subject-unavailable");
     const access = accessOf(grant);
+    // Kept when the person elected it (`election`) or the grant says so; one not elected stays temporary.
+    const persistent = p["election"] === "persistent" || grant["grantType"] === "persistent";
     const expiresMs = Date.parse(String(grant["expiresAt"]));
-    if (!access || !Number.isFinite(expiresMs) || typeof grant["grantId"] !== "string") throw new HcpError("subject-unavailable");
+    // A persistent grant's `expiresAt` is null (HCP 6.1.4); a temporary one must read.
+    const noEnd = persistent && (grant["expiresAt"] === null || grant["expiresAt"] === undefined);
+    if (!access || (!Number.isFinite(expiresMs) && !noEnd) || typeof grant["grantId"] !== "string") throw new HcpError("subject-unavailable");
     s.state = "granted";
     s.token = new Secret(token);
     s.tokenExpiresAt = String(p["tokenExpiresAt"] ?? grant["expiresAt"]);
     s.grant = JSON.parse(JSON.stringify(grant)) as Record<string, unknown>;
     s.grantId = grant["grantId"];
     s.access = access;
-    // A grant is never longer than 24 hours, whatever the VTA says (HCP 6.1.3).
-    s.expiresAt = Math.min(expiresMs, this.#clock.now() + MAX_GRANT_SECONDS * 1000) / 1000;
+    s.persistent = persistent;
+    if (persistent) {
+      // A kept grant has no end of its own; its token is renewed.
+      if (noEnd) delete s.expiresAt;
+      else s.expiresAt = expiresMs / 1000;
+    } else {
+      // A temporary grant is never longer than 24 hours, whatever the VTA says (HCP 6.1.3), and ends with its token.
+      const tokenMs = Date.parse(s.tokenExpiresAt);
+      s.expiresAt = Math.min(expiresMs, Number.isFinite(tokenMs) ? tokenMs : expiresMs, this.#clock.now() + MAX_GRANT_SECONDS * 1000) / 1000;
+    }
     // The record is written before the grant is reported as granted. A grant that cannot be kept works until the client stops.
     this.#keep(s);
     this.#schedule();
   }
 
+  /** Whether a kept grant has no token or less than a minute of it. An end that cannot be read counts as run out. */
+  #tokenRunsOut(s: Slot): boolean {
+    if (!s.token) return true;
+    const at = Date.parse(s.tokenExpiresAt ?? "");
+    return !Number.isFinite(at) || at <= this.#clock.now() + RENEW_MARGIN_MS;
+  }
+
+  /**
+   * Renew a kept grant's token (`hcp/grants/renew`, signed by the client's key, no token) and answer it. A refusal ends the
+   * handle: the VTA refuses a renewal only for a grant revoked, expired or past its renewal horizon, and none of those
+   * is retried. A refusal that says `revoked` reads as revoked; the others (`expired`, `renewalLapsed`) read as expired.
+   */
+  async #renew(s: Slot): Promise<void> {
+    if (s.renewing) return s.renewing;
+    const run = (async (): Promise<void> => {
+      if (typeof s.grantId !== "string") {
+        this.#end(s, "revoked", "revoked"); // a record with no grant id cannot be renewed
+        throw this.#endedError(s);
+      }
+      const wire = await this.#wireFor(s.vta);
+      const reply = await this.#exchange(wire, s.vta, URI.renew, { grantId: s.grantId }, {});
+      if (s.state !== "granted") throw this.#endedError(s);
+      if (reply.kind === "error") {
+        const reason: EndedReason = isRevocationCode(reply.payload) ? "revoked" : "expired";
+        this.#end(s, reason, reason);
+        throw this.#endedError(s);
+      }
+      if (reply.kind === "nextStep") throw new HcpError("subject-unavailable");
+      const token = reply.payload["accessToken"];
+      if (typeof token !== "string") throw new HcpError("subject-unavailable");
+      s.token = new Secret(token);
+      s.tokenExpiresAt = String(reply.payload["tokenExpiresAt"] ?? "");
+      this.#keep(s);
+    })();
+    s.renewing = run.finally(() => {
+      delete s.renewing;
+    });
+    return s.renewing;
+  }
+
   #keep(s: Slot): void {
     const store = this.#store(s.vta);
-    if (!store || s.state !== "granted" || !s.token || !s.grantId || !s.grant) return;
+    if (!store || s.state !== "granted" || (!s.token && !s.persistent) || !s.grantId || !s.grant) return;
     const record: GrantRecord = {
       handle: s.id,
       vtaDid: s.vta,
@@ -712,9 +817,10 @@ export class HcpKitClient implements HcpClient {
       grant: s.grant,
       label: s.label,
       confirmed: s.confirmed,
-      persistent: false,
-      token: s.token,
-      tokenExpiresAt: s.tokenExpiresAt ?? "",
+      persistent: s.persistent === true,
+      // A kept grant's token is not written: the client's key renews it.
+      token: s.persistent ? undefined : s.token,
+      tokenExpiresAt: s.persistent ? "" : (s.tokenExpiresAt ?? ""),
     };
     try {
       store.put(record);
