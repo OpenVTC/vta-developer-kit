@@ -733,3 +733,50 @@ through the service, the service under load, and the service on another machine 
 Python 3.14.4 on this machine only (the code uses nothing newer than 3.9). Results on 2026-12-19: the service's Rust tests (`cargo test
 --features fake-vta`) pass (20 API cases, the mapped contract cases, 6 safety tests, the time unit test), fmt and clippy `-D warnings` are clean
 for the fake-vta and the real build; the Python suite (9 tests, the contract subset and the 20 API cases included) passes.
+
+---
+
+# Lab (a real VTA and mediator, no phone)
+
+Branch `feat/lab`; everything is under `lab/`. `lab/run.sh` brings up the stack, runs the cases and writes
+`lab/RESULTS.md`; `lab/FINDINGS.md` holds the findings (F-L1 to F-L7). One Linux host, 2026-12-20.
+
+## Investigated (read and run, not assumed)
+
+- Docker works for the `dev` user (rootless). The starter's images are local: `vta:0.100.0-0faeda7d`, `mediator:0.57.0-f00e34d5`,
+  redis, caddy. Nothing was built or pulled, no pin edited; the starter's entrypoint scripts are mounted read-only.
+- The starter's local mode cannot run the kit (REST only, `localhost`, no mediator): F-L2. The lab uses the starter's own
+  tunnel-mode recipe (`PUBLIC_HOST`, `MEDIATOR_DID`) with names and a TLS front of its own instead of Cloudflare.
+- The real VTA over DIDComm through the real mediator answers the kit client and the stand-in wallet; TSP is advertised in
+  the VTA's document but the library has no TSP carrier over a mediator (F-L5).
+
+## Assumptions
+
+- **Assumption: the stand-in wallet is the VTA's admin `did:key`, which the starter already makes the HCP management
+  client.** It decides consent requests (`task-consent/decision` 0.2, `assertionMethod`), elects (`hcp/grants/elect`),
+  revokes and sets the context, over DIDComm, as `vta-mcp/src/hcp_e2e.rs` does. Reason: that is what Keyring's wallet-side
+  calls are. Fallback: a second did:key set as management client with `hcp/management-client/set`.
+- **Assumption: `netPolicy: { allowPrivate: true }` is the lab's only relaxation, and the lab names are not public.**
+  Reason: the names resolve to a front on this host. Fallback: real names on a throwaway domain.
+- **Assumption: the did:webvh log is read from the front without verifying its chain** (the lab's `resolveDid`). Reason: the
+  point is the HCP exchange, not the log. Fallback: use a verifying resolver from `@openvtc/vti-didcomm-js`.
+
+## Acceptance (what ran, with the stack up)
+
+Number: request, approve and decline (1a, 1b). Entries with and without a repeated idempotency key, and a query (4a, 4b).
+Confirm, restart on the sealed store with no new request, revoke while down (3a, 3b). Persistent: approve, no grant until the
+wallet elects, grant with no end, query (5a). Table with output: `lab/RESULTS.md`.
+
+## Not run
+
+2a, 2b, 2c, Q1, Q2, Q3 (the scan cases and the three open live questions: F-L5), 5b (renewal: F-L7), 6 (connect service and
+Python: F-L6). 7 (the Rust `hcp_e2e`) is the VTI test with its own embedded MockVta and mediator; see its row in RESULTS.md
+for whether it ran.
+
+## Phone-only checks left for a person
+
+1. Scan the connect code (site to Keyring) and read the request screen: that it names the site and purpose and nothing else.
+2. Approve, decline and let a request expire on the phone; revoke from the connection list while a site is up and while it is down.
+3. Scan the one-scan code (known VTA 10a, open 10b), including the owner check on the phone and the camera path.
+4. The persistent-grant choice screen (the election) and that the phone's list shows the grant as persistent.
+5. Anything that needs Keyring's own signatures (the signed `vta-answer`) rather than the stand-in wallet's.
