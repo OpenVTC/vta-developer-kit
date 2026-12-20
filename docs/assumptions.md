@@ -218,3 +218,101 @@ interface.
 No real VTA, mediator or phone. Specifically not run: the DIDComm connector against a real mediator; any TSP carrier over a
 mediator; the site's inbox on a mediator; the signed answer from a real wallet or VTA; the Rust store opening a TypeScript
 record (or the reverse); the demo in a browser on the real client.
+
+# Assumptions, step 10d (TypeScript one scan)
+
+Written 2026-12-19, branch `feat/step-10d` (off `feat/step-4`, `c111288`; `packages/hcp`, `spec/`). It mirrors the Rust open
+offer (`vta-hcp-client/src/open_scan.rs` and `open_scan/tests.rs`, VTI worktree `hcp-10b`) and its assumptions A10.1 to A10.8
+(`native-hcp-developer-assumptions.md`, "Step 10"). The design note wins over this file.
+
+## Investigated (read, not assumed)
+
+- **The Rust design** was read in full: `FetchCode` (link format, limits), the leg B and push readers, `OpenOffer::take_first`
+  (the order of checks), `HcpClient::on_fetch`, `hand_over`, `on_issued`, `acknowledge_push`, and the 15 tests in
+  `open_scan/tests.rs`. Each test has a case of the same name in `spec/contract/one-scan.json` (ids use dashes).
+- **The code format is shared by a vector, not by prose.** The Rust crate's `tests/fixtures/hcp-fetch.json` (written by the
+  plugin from a run, which Keyring copies unchanged) is copied unchanged to `spec/vectors/hcp-fetch.json`. The TypeScript
+  `FetchCode` parses both links in it, writes the same links from the same parts, and refuses what the Rust parser refuses.
+  The site's acknowledgement in it, signed by a Rust-minted `did:peer:2`, **verifies in TypeScript** against the key read from
+  the DID text (`did:peer:2` verification methods are numbered `#key-N` in the order the keys appear), so the two sides read a
+  site DID alike.
+- **The published `@openvtc/trust-tasks` 0.32.2 has `hcp/grants/fetch-request` 0.1 and 0.2 and `hcp/grants/issued` 0.1.** The
+  Rust crate pins fetch-request 0.1; the specification's 0.2 only raises `sitePeerDid` (Rust note, "Investigated"). See A10d-6.
+- **The interface has no scan at all.** `spec/interface.md` and both fakes carry `requestAccess` only; the connect scan
+  (step 4) is on the implementation. See A10d-1.
+
+## Assumptions
+
+**A10d-1. The Rust interface and its fake do not carry the one-scan cases.** One scan is not part of the interface (the
+connect scan, which is, is not either), and a model of an offer in `fake.rs` and `contract.rs` needs new types (a code, a
+status, an arrived grant), a new control trait for the VTA's side (fetch, push, revoke with proofs) and a second runner:
+not a small change, and it would put one-scan into the interface before step 6 decides what the interface's scans are.
+`spec/contract/one-scan.json` is therefore run by the TypeScript library over the real `OpenOffer`
+(`test/oneScanContract.test.ts`), and the Rust interface crate has `tests/one_scan_cases.rs`, which checks the file's shape and
+that its case ids are, in order, the names of the Rust client's tests they mirror. Fallback: an offer model in both fakes
+with the same step language (the cases do not change).
+
+**A10d-2. The one-scan cases are a second file, not more steps in `cases.json`.** Reason: their steps drive VTAs that fetch
+and push, not the interface's client; the two step languages do not mix. The file defines its steps in its `about` text.
+Fallback: fold them into `cases.json` once the interface has an offer.
+
+**A10d-3. `OpenOffer` is built on `HcpKitClient`, signing as the site's `did:peer`.** At binding it makes a client whose
+identity is the site (its minted keys; `siteSigner` signs with the authentication key as `<did>#key-2`), takes the pushed
+grant into it (`adoptPushedGrant`, then the client's own grant handling, store and expiry), and hands the host that client
+and the connection id only through `confirmed()`. A revocation notice arrives at the site's inbox, not down the wire, so the
+client reads it through `acceptInbound`. Fallback: a separate grant holder in `openOffer.ts` (the Rust client does the same
+as one client).
+
+**A10d-4. The site's inbox and the wire to the VTA are the host's** (`openInbox`, `connect`), as step 4's S4-3 and S4-8 say
+for the connect scan: no real mediator inbox and no TSP carrier over a mediator exist in the published packages.
+`connect` is called once, after a fetch has passed every check, with the leg and mediator the VTA's document chose (A10.5);
+a `connect` that throws does not use the code up. Fallback: none needed until the published packages gain a session.
+
+**A10d-5. The Rust assumptions A10.1 to A10.4 and A10.8 apply unchanged.** The VTA is the fetch's `issuer` and "proves
+itself" is an `authentication` proof that verifies as that DID (A10.1; the transport's sender is not read); a fetch counts as
+the first only if it passes everything, including VTI-LNK-060 on the VTA's document (A10.2); the order is the DID's text,
+then the proof, then the document and its mediators' documents, then the connection (A10.3: the mediators' documents are
+resolved and checked as Rust's `check_vta_hosts` does, and one that cannot be resolved is a failure, fail-closed); the bound
+VTA's re-fetch while the code is valid is answered again on the offer's one thread, any other sender's is ignored, and a
+re-fetch for another id is refused with a signed `permissionDenied` (A10.4); the code is `_c=site` (A10.8). A10.5 (leg from
+the document, TSP before DIDComm) is applied as above. Fallbacks are the Rust ones.
+
+**A10d-6. A fetch of either `fetch-request` version is taken and answered in its own version.** The published package has
+0.2 and the Rust client pins 0.1 (payload `{ requestId }` in both). Which one the VTA and Keyring send in step 10c is not
+settled, and a site that reads only one would ignore the other with no answer. Both are read; the answer is
+`<the fetch's type>#response`. The site's request and the push are unchanged. Fallback: 0.2 only once 10c fixes it.
+
+**A10d-7. Errors and names follow the interface, not Rust's.** `confirmed()` before the visitor confirmed (including with no
+grant, or after the grant ended) is `not-connected` with `reason: "unconfirmed"` (A2; Rust's `NotConfirmed`); `confirm()`
+with no grant held is `not-connected` / `pending`. The offer's own status is `unfetched | expired | bound` with a grant
+state `offered | granted | ended`; `no-push` (the handed-over offer waited its 75 minutes) is an offer reason, not an
+`EndedReason` of the interface, so it does not change the interface (S4-5 made the same choice for an unreadable record).
+Time is the client's `Clock` in milliseconds, so the 75 minute wait and the code's expiry run on the virtual clock in tests.
+
+**A10d-8. A clean checkout has no `node_modules`.** This worktree's `node_modules` is a copy of `feat/step-4`'s (same
+lockfile); `npm ci` is the normal route and queues behind the heavy-run lock.
+
+## Acceptance (plan step 10, the parts testable here), and what holds each
+
+All in `packages/hcp/test`. Case ids are in `spec/contract/one-scan.json`.
+
+| Plan bullet | Case or test |
+|---|---|
+| A code before a VTA is known, nothing sent | `a-code-is-made-before-any-vta-is-known-and-nothing-is-sent`; `openOffer.test.ts` (the code is the shared vector's) |
+| First fetch whose sender proves itself, over TSP or DIDComm | `the-first-provable-fetch-binds-...-over-tsp`, `a-didcomm-only-vta-is-bound-on-didcomm`, `a-vta-that-speaks-neither-...`, `a-fetch-that-does-not-prove-itself-...` (unsigned, forged, other request, other site, extra member), `a-stale-fetch-or-an-expired-code-...` |
+| VTI-LNK-060 before the site contacts the VTA | `a-vta-or-mediator-that-breaks-the-host-rules-is-not-contacted` (the DID text before any resolution, then document, endpoint, mediator, mediator's document); turning the DID-text check off fails it |
+| Push held to that VTA | `the-push-is-held-to-the-vta-that-fetched`, `a-revocation-notice-from-another-sender-is-ignored` |
+| A failed fetch does not use up the code | the "does not count" case, the host-rules case, and `a failed fetch does not use the code up` (a wire that cannot be opened) |
+| A second fetch gets nothing | `a-second-fetch-of-one-code-from-another-sender-gets-nothing`, `two-fetches-at-once-give-one-winner`; re-fetch by the same VTA, `openOffer.test.ts` |
+| The visitor confirms what arrived before it is used | `the-visitor-confirms-what-arrived-before-it-is-used-and-revoking-ends-it` |
+| A declined approval pushes no grant | `a-declined-approval-pushes-no-grant` (ends `no-push`, nothing but the hand-over sent) |
+| The hand-over and push are signed, on the right threads; the grant is recorded before it is acknowledged | `openOffer.test.ts` (hand-over proofs verify as the site; the acknowledgement is on the push's thread; a repeat push is acknowledged again; a push for another thread is refused) |
+| No token in a status, listing or sent document | the visitor case (`noToken`) and `openOffer.test.ts` |
+
+## Not run
+
+No real VTA, mediator or phone. Specifically not run: the site's own mediator inbox; a real TSP or DIDComm connection to a
+VTA that fetched (the wire is a recording stub; the framing of both legs is covered by step 4's loopbacks, not by one scan);
+a VTA resolving the site's `did:peer:2` for the hand-over's proof (the Rust-signed vector verifies here, but the VTA side was
+not run); the Rust `OpenOffer` and the TypeScript one against each other. The lab procedure in the VTI assumptions note
+(Step 10, "Manual lab procedure") is the way to run them, with the TypeScript site in place of the Rust one.
