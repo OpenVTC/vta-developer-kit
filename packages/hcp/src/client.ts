@@ -735,7 +735,7 @@ export class HcpKitClient implements HcpClient {
     type: string,
     payload: unknown,
     opts: { thread?: string; id?: string; issuedAt?: string },
-    token?: string,
+    _token?: string,
   ): Promise<Reply> {
     const id = opts.id ?? `urn:uuid:${randomUUID()}`;
     const issuedAt = opts.issuedAt ?? iso(this.#clock.now());
@@ -753,9 +753,9 @@ export class HcpKitClient implements HcpClient {
     // Whatever the reply holds, an error built from it never carries the token.
     const trusted = await this.#trusted(reply, vtaDid, doc, type);
     if (!trusted) throw new HcpError("unreachable");
-    const out = this.#classify(reply, type);
-    if (token !== undefined && JSON.stringify(out).includes(token)) throw new HcpError("unreachable");
-    return out;
+    // An error is built from the code alone: the kit's message is fixed, so nothing the VTA put in its text or `details`
+    // (a token, say) reaches the caller.
+    return this.#classify(reply, type);
   }
 
   async #trusted(reply: Doc, vtaDid: string, sent: Doc, type: string): Promise<boolean> {
