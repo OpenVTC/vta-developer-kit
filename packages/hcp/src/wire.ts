@@ -118,14 +118,22 @@ export class TspWire implements HcpWire {
  */
 export interface DidcommLink {
   sendAndWait(type: string, body: object, timeoutMs?: number): Promise<{ body?: unknown }>;
-  /** Called with what the VTA pushes (the `onMessage` of the underlying mediator session). */
-  onPush?(handler: (message: { body?: unknown }) => Promise<void> | void): () => void;
+  /**
+   * Answer a message the VTA sent: a message with `thid` set to the id (or `thid`) of the one it answers, sent without
+   * waiting for a reply. The VTA waits on that thread (leg B of a one scan), so an answer on any other is lost. Optional:
+   * a link without it answers with `sendAndWait`, as before.
+   */
+  reply?(type: string, body: object, thid: string): Promise<void>;
+  /** Called with what the VTA pushes (the `onMessage` of the underlying mediator session): the message, `id` and `thid` included when it has them. */
+  onPush?(handler: (message: { id?: string; thid?: string; body?: unknown }) => Promise<void> | void): () => void;
   close(): void;
 }
 
 /** A Trust Task as the body of a DIDComm authcrypt message, in the binding envelope, through the mediator. */
 export class DidcommWire implements HcpWire {
   readonly transport = "didcomm" as const;
+  /** The DIDComm thread each inbound document arrived on, by the document's `id` and `threadId`: where its answer goes. */
+  readonly #threads = new Map<string, string>();
   constructor(
     private readonly link: DidcommLink,
     private readonly timeoutMs = 30_000,
@@ -144,9 +152,12 @@ export class DidcommWire implements HcpWire {
   }
 
   async send(document: Doc): Promise<void> {
-    // The mediator client answers requests; an acknowledgement is a request whose reply is not needed.
+    // An answer (a `#response` document) to something the VTA sent goes back on that message's thread, with no wait.
+    // Anything else is a new message: the mediator client answers requests; an acknowledgement's reply is not needed.
+    const thid = typeof document.type === "string" && document.type.endsWith("#response") ? this.#threads.get(String(document.threadId ?? "")) : undefined;
     try {
-      await this.link.sendAndWait(DIDCOMM_ENVELOPE, document, this.timeoutMs);
+      if (thid !== undefined && this.link.reply) await this.link.reply(DIDCOMM_ENVELOPE, document, thid);
+      else await this.link.sendAndWait(DIDCOMM_ENVELOPE, document, this.timeoutMs);
     } catch {
       // A notice's acknowledgement that cannot be sent is retried by the VTA.
     }
@@ -157,6 +168,11 @@ export class DidcommWire implements HcpWire {
       this.link.onPush?.(async (message) => {
         const body = message.body as Doc | undefined;
         if (!body || typeof body.type !== "string") return;
+        const thread = message.thid ?? message.id;
+        if (thread !== undefined) {
+          for (const key of [body.threadId, body.id]) if (typeof key === "string") this.#threads.set(key, thread);
+          while (this.#threads.size > 256) this.#threads.delete(this.#threads.keys().next().value as string);
+        }
         const reply = await handler(body);
         if (reply) await this.send(reply);
       }) ?? (() => undefined)
