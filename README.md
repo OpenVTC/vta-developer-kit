@@ -57,7 +57,7 @@ does not run it. Link a checkout first (the connect service in `modules/` is set
 ```sh
 scripts/link-vti.sh /path/to/vti-checkout
 cd crates/vta-kit-signin
-cargo test                  # flow, door and unit tests
+cargo test -- --test-threads=1   # flow, door and unit tests (parallel runs can trip VTI's rate limiter, docs/VTI-DEPENDENCIES.md)
 node --test web/signin.test.js   # the browser half
 cargo run --example serve   # http://127.0.0.1:8080/
 ```

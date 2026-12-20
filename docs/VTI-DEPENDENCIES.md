@@ -29,6 +29,14 @@ them is **not yet known** and is the first thing to check once they are pushed.
 The sign-in crate needs one pin that has both the cookie change and the `vta-sdk` features it names; the connect service
 needs one pin that has `vta-hcp-client`. They may be the same commit once the branches are merged.
 
+## Known flake: the sign-in `flow` tests in parallel
+
+Against VTI `6484cd2df`, `cargo test` in `crates/vta-kit-signin` fails one `tests/flow.rs` case in about two runs in three (a
+different case each time, with `auth/oob:rateLimited` where the test expects another code), and passes with
+`cargo test --test flow -- --test-threads=1` (13 of 13) and in some parallel runs. The limiter is in `vti-oob-server`, not in
+the kit (the crate's sources are unchanged from before this finding). Run the crate with `-- --test-threads=1` until the
+limiter is made per-host or the tests give each host its own client key. Seen 2026-12-20, three runs of four.
+
 ## Local development (path dependencies, what the repository ships)
 
 The two `Cargo.toml` files use path dependencies through git-ignored symlinks, so no machine path is tracked:
@@ -36,7 +44,7 @@ The two `Cargo.toml` files use path dependencies through git-ignored symlinks, s
 ```sh
 scripts/link-vti.sh /path/to/vti-checkout-with-cookies [/path/to/vti-checkout-with-hcp-client]
 # creates .vti/oob and .vti/connect (second argument defaults to the first)
-(cd crates/vta-kit-signin && cargo test)
+(cd crates/vta-kit-signin && cargo test -- --test-threads=1)
 (cd modules/connect-service && cargo test --features fake-vta)
 ```
 

@@ -57,7 +57,7 @@ jobs:
         run: scripts/pin-vti.sh --url "${{ vars.VTI_GIT_URL }}" --oob-rev "${{ vars.VTI_OOB_REV }}" --connect-rev "${{ vars.VTI_CONNECT_REV }}"
       - name: Sign-in crate
         working-directory: crates/vta-kit-signin
-        run: cargo update && cargo test
+        run: cargo update && cargo test -- --test-threads=1
       - name: Browser half of sign-in
         working-directory: crates/vta-kit-signin
         run: node --test web/signin.test.js
