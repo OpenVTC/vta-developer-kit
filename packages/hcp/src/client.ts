@@ -115,6 +115,34 @@ type Reply =
 
 const ACTIONS = new Set(["read", "write"]);
 
+/** The `hcp/grants/request` payload for what the application asks, or `malformed-request` / `not-supported`. */
+export function requestPayload(request: Omit<AccessRequest, "target">): Record<string, unknown> {
+  const bad = (): never => {
+    throw new HcpError("malformed-request");
+  };
+  if (typeof request?.label !== "string" || request.label.trim() === "") bad();
+  for (const list of [request.categories, request.purposes, request.actions]) {
+    if (!Array.isArray(list) || list.length === 0 || list.some((x) => typeof x !== "string" || x === "")) bad();
+  }
+  if (request.actions.some((a) => !ACTIONS.has(a))) bad();
+  if (request.grantType !== undefined && request.grantType !== "temporary") {
+    if (request.grantType === "persistent") throw new HcpError("not-supported");
+    bad();
+  }
+  const payload = {
+    access: [
+      {
+        type: AUTHORIZATION_TYPE,
+        actions: request.actions,
+        categories: request.categories,
+        purposes: request.purposes.map((code) => ({ code, description: code })),
+      },
+    ],
+  };
+  if (!requestIsValid(URI.request, payload)) bad();
+  return payload;
+}
+
 export class HcpKitClient implements HcpClient {
   readonly #cfg: HcpClientConfig;
   readonly #clock: Clock;
@@ -212,32 +240,10 @@ export class HcpKitClient implements HcpClient {
 
   /** `requestAccess` on a thread the caller chose (the connect scan shows it to the person first). */
   async requestAccessOn(request: AccessRequest, threadId: string): Promise<ConnectionInfo> {
-    const bad = (): never => {
-      throw new HcpError("malformed-request");
-    };
     const vta = request?.target?.vta;
-    if (typeof vta !== "string" || vta === "") bad();
-    if (typeof request.label !== "string" || request.label.trim() === "") bad();
-    for (const list of [request.categories, request.purposes, request.actions]) {
-      if (!Array.isArray(list) || list.length === 0 || list.some((x) => typeof x !== "string" || x === "")) bad();
-    }
-    if (request.actions.some((a) => !ACTIONS.has(a))) bad();
-    if (request.grantType !== undefined && request.grantType !== "temporary") {
-      if (request.grantType === "persistent") throw new HcpError("not-supported");
-      bad();
-    }
-    if ([...this.#slots.values()].some((s) => s.thread === threadId)) bad();
-    const payload = {
-      access: [
-        {
-          type: AUTHORIZATION_TYPE,
-          actions: request.actions,
-          categories: request.categories,
-          purposes: request.purposes.map((code) => ({ code, description: code })),
-        },
-      ],
-    };
-    if (!requestIsValid(URI.request, payload)) bad();
+    if (typeof vta !== "string" || vta === "") throw new HcpError("malformed-request");
+    const payload = requestPayload(request);
+    if ([...this.#slots.values()].some((s) => s.thread === threadId)) throw new HcpError("malformed-request");
     const wire = await this.#wireFor(vta);
     const slot: Slot = {
       id: `hcp-${randomBytes(6).toString("hex")}` as ConnectionId,
@@ -260,6 +266,47 @@ export class HcpKitClient implements HcpClient {
     this.#slots.set(slot.id, slot);
     await this.#settle(slot, reply, true);
     return this.#describe(slot);
+  }
+
+  /**
+   * Take a grant the VTA pushed in answer to a request the site handed over (one scan): a connection that is granted and
+   * not yet confirmed. `response` is the VTA's `hcp/grants/request#response` payload, already checked by the caller.
+   */
+  async adoptPushedGrant(input: { vta: string; label: string; thread: string; request: Record<string, unknown>; response: Record<string, unknown> }): Promise<ConnectionInfo> {
+    const slot: Slot = {
+      id: `hcp-${randomBytes(6).toString("hex")}` as ConnectionId,
+      label: input.label,
+      vta: input.vta,
+      thread: input.thread,
+      request: input.request,
+      requestedAt: this.#clock.now(),
+      retryAt: 0,
+      state: "pending",
+      confirmed: false,
+      checked: true,
+      kept: false,
+      seenDirectives: new Set(),
+      createIds: new Map(),
+    };
+    await this.#settle(slot, { kind: "response", payload: input.response }, false);
+    this.#slots.set(slot.id, slot);
+    return this.#describe(slot);
+  }
+
+  /** The state of a connection without using it (for a host that lists it). */
+  describe(connection: ConnectionId): ConnectionInfo | undefined {
+    const s = this.#slots.get(connection);
+    if (!s) return undefined;
+    this.#checkExpiry(s);
+    return this.#describe(s);
+  }
+
+  /**
+   * A document the VTA sent to the client's own inbox rather than down the wire (one scan: the site listens on its
+   * `did:peer`). A revocation notice from the VTA ends the connection; the answer to send back, if any, is returned.
+   */
+  acceptInbound(vtaDid: string, doc: Doc): Promise<Doc | undefined> {
+    return this.#inbound(vtaDid, doc);
   }
 
   async waitForGrant(connection: ConnectionId, options?: { timeoutSeconds?: number }): Promise<ConnectionInfo> {

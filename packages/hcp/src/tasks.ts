@@ -11,6 +11,9 @@ import * as get from "@openvtc/trust-tasks/hcp/entries/get/0.3/payload";
 import * as query from "@openvtc/trust-tasks/hcp/entries/query/0.1/payload";
 import * as revise from "@openvtc/trust-tasks/hcp/entries/revise/0.3/payload";
 import * as withdraw from "@openvtc/trust-tasks/hcp/entries/withdraw/0.3/payload";
+import * as fetchRequest01 from "@openvtc/trust-tasks/hcp/grants/fetch-request/0.1/payload";
+import * as fetchRequest from "@openvtc/trust-tasks/hcp/grants/fetch-request/0.2/payload";
+import * as issued from "@openvtc/trust-tasks/hcp/grants/issued/0.1/payload";
 import * as readOwn from "@openvtc/trust-tasks/hcp/grants/read-own/0.1/payload";
 import * as relinquish from "@openvtc/trust-tasks/hcp/grants/relinquish/0.1/payload";
 import * as request from "@openvtc/trust-tasks/hcp/grants/request/0.3/payload";
@@ -32,6 +35,10 @@ export const URI = {
   relinquish: relinquish.TYPE_URI,
   report: sharesReport.TYPE_URI,
   revoked: revoked.TYPE_URI,
+  fetchRequest: fetchRequest.TYPE_URI,
+  /** The earlier fetch, which the Rust client still pins; read and answered in its own version. */
+  fetchRequestV01: fetchRequest01.TYPE_URI,
+  issued: issued.TYPE_URI,
   error: taskError.TYPE_URI,
   nextStep: nextStep.TYPE_URI,
 } as const;
