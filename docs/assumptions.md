@@ -776,6 +776,11 @@ connect scan with the wallet's answer reaching the site's did:peer through the m
 - **Assumption: the site's TSP service is spelled `TSPTransport` in the did:peer** (as the starter's did:peer does), naming
   the mediator; the kit's minted DID has only a `dm` service. Reason: `tsp` is expanded differently by resolvers.
 
+- **Assumption (F-L8 fix): the DIDComm thread of an answer is the inbound message's `thid`, else its `id`.** Reason: that is what the VTA's
+  `sendAndWait` waits on (observed: timeout without it, success with it). Fallback: also accept the Trust Task `threadId`.
+  The fix added optional members only (`DidcommLink.reply`, `HcpWire.inboundThread`, a second argument to `OfferInbox.onDocument`);
+  the shared interface is unchanged.
+
 ## Not run
 
 2b (known VTA, 10a: no TypeScript variant exists; the Rust `offer_by_code` is 10a), 2c-v02 (`fetch-request` 0.2: the image

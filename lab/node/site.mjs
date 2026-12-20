@@ -6,10 +6,10 @@
 import { randomUUID } from "node:crypto";
 import { ed25519, x25519 } from "@noble/curves/ed25519.js";
 import { base58 } from "@scure/base";
-import { authenticateToMediator, MediatorSession, buildForward, pack, jwk, resolveX25519KeyAgreementKey, resolveX25519KeyAgreement } from "@openvtc/vti-didcomm-js";
+import { authenticateToMediator, MediatorSession, buildForward, pack, jwk, resolveX25519KeyAgreementKey, resolveX25519KeyAgreement, VtaMediatorClient } from "@openvtc/vti-didcomm-js";
 import { pack as tspPack, packRouted, packInvite, packAccept, unpack as tspUnpack } from "@openvtc/vti-tsp-js";
 import { advertisedSender, unpackTrustTask } from "@openvtc/trust-tasks-tsp";
-import { DIDCOMM_ENVELOPE, TspWire } from "@vta-developer-kit/hcp";
+import { DIDCOMM_ENVELOPE, TspWire, linkOf } from "@vta-developer-kit/hcp";
 import { NET_POLICY, resolveDid } from "./lab.mjs";
 
 /** The multibase key of verification method `id` (or the first with this prefix) in `doc`. */
@@ -55,7 +55,7 @@ export class SiteSession {
   }
   constructor(site, mediatorDid, kid) {
     this.site = site; this.mediatorDid = mediatorDid; this.kid = kid; this.log = [];
-    this.thids = new Map(); this.msgHandlers = new Set(); this.frameHandlers = new Set(); this.peers = new Map();
+    this.msgHandlers = new Set(); this.frameHandlers = new Set(); this.peers = new Map();
   }
   note(l) { this.log.push(l); }
   async #message(message, thid, sender) {
@@ -111,7 +111,7 @@ export class SiteSession {
   offerInbox() {
     return {
       onDocument: (h) => {
-        const fm = (m, thid) => { const b = m.body; if (b && typeof b.type === "string") { this.thids.set(b.threadId ?? b.id, thid ?? m.id); h(b); } };
+        const fm = (m, thid) => { const b = m.body; if (b && typeof b.type === "string") h(b, thid ?? m.thid ?? m.id); };
         const ff = async (bytes, from, peer) => { try { const u = await unpackTrustTask(bytes, { recipientVid: this.site.did, keys: { receiverDecryptionKey: this.site.keyAgreement.privateKey, senderSigningKey: peer.signingPublicKey } }); this.note("tsp document: " + u.document.type); h(u.document); } catch (e) { this.note(`tsp doc not read: ${e.message}`); } };
         this.msgHandlers.add(fm); this.frameHandlers.add(ff);
         return () => { this.msgHandlers.delete(fm); this.frameHandlers.delete(ff); };
@@ -132,28 +132,13 @@ export class SiteSession {
       };
       return new TspWire({ vid: this.site.did, signingKey: this.site.authentication.privateKey, decryptionKey: this.site.keyAgreement.privateKey }, peer, carrier);
     }
+    // The kit's own connector link on this session: its reply (DidcommLink.reply) answers a request on the request's thread.
     const vta = await resolveX25519KeyAgreement(vtaDid, { netPolicy: NET_POLICY });
-    const link = {
-      sendAndWait: async (type, body, timeoutMs = 30000) => {
-        // a reply (a "#response" document) answers the VTA's request: it goes on that request's DIDComm thread and nothing waits for it
-        if (typeof body?.type === "string" && body.type.endsWith("#response")) {
-          this.note(`didcomm out: reply ${body.type.slice(-40)} thid=${this.thids.get(body.threadId) ?? body.threadId}`);
-          await sendDidcomm(this, { type, body, toDid: vtaDid, toKid: vta.kid, toPub: vta.x25519Pub, thid: this.thids.get(body.threadId) ?? body.threadId });
-          return { body: {} };
-        }
-        const id = `urn:uuid:${randomUUID()}`;
-        const w = this.session.waitFor(id, timeoutMs, { from: vtaDid });
-        w.catch(() => {});
-        try {
-          await sendDidcomm(this, { id, type, body, toDid: vtaDid, toKid: vta.kid, toPub: vta.x25519Pub });
-          const r = (await w).message;
-          this.note(`didcomm request ${String(body?.type).slice(-30)} answered: ${String(r?.body?.type).slice(-40)}`);
-          return r;
-        } catch (e) { this.note(`didcomm request ${String(body?.type).slice(-30)} failed: ${e.message}`); throw e; }
-      },
-      onPush: (h) => { const f = async (m, _t, sender) => { if (sender.did === vtaDid) await h(m); }; this.msgHandlers.add(f); return () => this.msgHandlers.delete(f); },
-      close: () => {},
-    };
+    const client = new VtaMediatorClient({ session: this.session, vta, client: this.session.client, vtaDid, mediatorDid: this.mediatorDid });
+    const inbox = this.session.onMessage;
+    const link = linkOf(client);
+    const filter = this.session.onMessage; // set by linkOf: only the VTA's messages reach the wire
+    this.session.onMessage = async (m, t, sender) => { await inbox(m, t, sender); await filter(m, t, sender); };
     const { DidcommWire } = await import("@vta-developer-kit/hcp");
     return new DidcommWire(link);
   }

@@ -43,18 +43,20 @@ mediator inbox for the site's `did:peer` and no TSP carrier over a mediator. `la
 `AnswerInbox` (connect scan) and an `OfferInbox` (one scan), a `DidcommLink`, and a `TspCarrier` that routes frames through
 the mediator and accepts the VTA's relationship invite. With them 2a, 2c-didcomm, 2c-tsp and Q1 to Q3 ran and passed
 (RESULTS.md). Proposed next step: move `SiteSession` into `packages/hcp` behind the `AnswerInbox`/`OfferInbox`/`TspCarrier`
-interfaces once F-L8 is decided. It was not moved here: it is about 150 lines and ties the package to `vti-tsp-js` directly.
+interfaces (F-L8 is closed). It was not moved here: it is about 150 lines and ties the package to `vti-tsp-js` directly.
 
-**F-L8. A DIDComm reply from the site cannot carry the request's thread (kit gap, real).** For leg B the VTA sends the
-fetch over DIDComm and waits for a reply on that DIDComm thread (`thid`, the message id, not the Trust Task `threadId`);
-the VTA's log: "a site's grant request was not fetched ... request timed out after 30s (thid ...)". The kit's
-`DidcommWire.send(document)` calls `DidcommLink.sendAndWait(type, body)`, which has no way to set `thid`, so a host that
-implements the link as the library's client does (a fresh message id, waiting for a reply) never answers the VTA. The lab's
-link maps the Trust Task thread to the inbound DIDComm `thid` and sends replies (`...#response` documents) on it without waiting;
-with that, the DIDComm pass of 10b passes. Proposed fix (test-first, in `packages/hcp`): add `DidcommLink.reply(type, body, inReplyTo)`;
-`DidcommWire.onInbound` and `send` of a `#response` document use it with the inbound message's thid; a contract case in
-`test/openOffer.test.ts` whose loopback VTA waits on the DIDComm thread. Not done here: it changes a package interface.
-The TSP leg has no such need (the reply is a frame addressed to the VTA).
+**F-L8. A DIDComm reply from the site could not carry the request's thread: CLOSED (fix/didcomm-reply-thid, merged here).** For
+leg B the VTA sends the fetch over DIDComm and waits for the reply on that message's `thid`. The kit's link could not set
+one, so the VTA timed out after 30 s ("a site's grant request was not fetched ... request timed out after 30s").
+Fix, test first (`packages/hcp/test/replyThid.test.ts`, red commit then green): `DidcommLink.reply(type, body, thid)`
+(optional); `DidcommWire` remembers the thread each inbound document arrived on and sends a `#response` document on it
+(`inboundThread`, also used by `send`); the connector's `linkOf` implements `reply` with the same pack and forward as
+`sendAndWait`, minus the wait; and, because the one-scan fetch arrives through the site's inbox before any wire exists,
+`OfferInbox.onDocument` hands an optional `thread` to the offer, which passes it to the wire (`HcpWire.inboundThread`,
+optional). A first version that only changed the wire was not enough against the real VTA (2c-didcomm still timed out): the
+fetch never passed through the wire. The shared `interface` package is unchanged. Proof: 2c-didcomm passes against the real
+VTA with the lab's own thread workaround removed (the lab's link is now the kit's `linkOf`). hcp 178, interface 58,
+signin 58, demo-site 7 tests pass; typecheck clean.
 
 **F-L9. The connect scan in this run used Keyring's unsigned legacy answer** (`keyring/hcp/vta-answer/1.0`, accepted by
 default). The signed `hcp/grants/vta-answer/0.1` is not in the 0.100.0 image and was not exercised.
