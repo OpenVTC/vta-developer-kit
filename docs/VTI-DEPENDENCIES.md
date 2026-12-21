@@ -29,6 +29,22 @@ them is **not yet known** and is the first thing to check once they are pushed.
 The sign-in crate needs one pin that has both the cookie change and the `vta-sdk` features it names; the connect service
 needs one pin that has `vta-hcp-client`. They may be the same commit once the branches are merged.
 
+## Current state (2026-12-21)
+
+The branches are pushed, as draft pull requests on OpenVTC/verifiable-trust-infrastructure, from a fork:
+
+| Need | PR | Fork branch | Pinned commit |
+|---|---|---|---|
+| Cookie change and the newer `OobHost` (sign-in) | #3449 | `feat/oidc-provider` | `a49511d28` |
+| Native HCP client (connect service) | #3448 (stacked on #3418) | `feat/native-hcp-client` | `b0cc452d1` |
+
+`crates/vta-kit-signin/Cargo.toml` and `modules/connect-service/Cargo.toml` as committed here name that fork
+(`https://github.com/bmiller59/verifiable-trust-infrastructure`) at those commits, and CI's `vti-dependent` and
+`connect-service` jobs pin the same through the repository variables. Both builds and tests passed against them. **These pins
+move**: when either PR is rebased they change, and when it merges the URL becomes the OpenVTC repository and the commit a
+`main` commit. Re-pin with `scripts/pin-vti.sh --url <url> --oob-rev <sha> --connect-rev <sha>`, then `cargo update` and commit
+the lock files in both crates. The table above this section is the history of how they were first verified.
+
 ## Known flake: the sign-in `flow` tests in parallel
 
 Against VTI `6484cd2df`, `cargo test` in `crates/vta-kit-signin` fails one `tests/flow.rs` case in about two runs in three (a
