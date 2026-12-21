@@ -21,7 +21,7 @@ jobs:
           node-version: 22
           cache: npm
       - name: Rust toolchain
-        run: rustup toolchain install stable --profile minimal --component rustfmt clippy && rustup default stable
+        run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy && rustup default stable
       - uses: actions/cache@v4
         with:
           path: |
@@ -52,7 +52,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Rust toolchain
-        run: rustup toolchain install stable --profile minimal --component rustfmt clippy && rustup default stable
+        run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy && rustup default stable
       - name: Pin the VTI dependencies
         run: scripts/pin-vti.sh --url "${{ vars.VTI_GIT_URL }}" --oob-rev "${{ vars.VTI_OOB_REV }}" --connect-rev "${{ vars.VTI_CONNECT_REV }}"
       - name: Sign-in crate
