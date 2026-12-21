@@ -49,20 +49,62 @@ jobs:
   vti-dependent:
     runs-on: ubuntu-latest
     if: vars.VTI_GIT_URL != '' && vars.VTI_OOB_REV != '' && vars.VTI_CONNECT_REV != ''
+    timeout-minutes: 40
+    env:
+      # A cold build of the VTI tree with debug info and four jobs got the hosted runner killed ("received a shutdown
+      # signal") while compiling; without debug info and with two jobs the build peaks at about 8 GB of RAM and 4 GB of disk.
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_BUILD_JOBS: "2"
     steps:
       - uses: actions/checkout@v4
       - name: Rust toolchain
         run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy && rustup default stable
       - name: System libraries (the keyring backend links libdbus)
         run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev pkg-config
+      - name: Free runner disk
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
       - name: Pin the VTI dependencies
         run: scripts/pin-vti.sh --url "${{ vars.VTI_GIT_URL }}" --oob-rev "${{ vars.VTI_OOB_REV }}" --connect-rev "${{ vars.VTI_CONNECT_REV }}"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            crates/vta-kit-signin/target
+          key: cargo-signin-${{ hashFiles('crates/vta-kit-signin/Cargo.toml') }}-${{ vars.VTI_OOB_REV }}-${{ vars.VTI_CONNECT_REV }}
       - name: Sign-in crate
         working-directory: crates/vta-kit-signin
         run: cargo update && cargo test -- --test-threads=1
       - name: Browser half of sign-in
         working-directory: crates/vta-kit-signin
         run: node --test web/signin.test.js
+
+  # Its own job: the connect service builds the whole VTI client tree, and sharing a runner with the sign-in build
+  # exhausted it.
+  connect-service:
+    runs-on: ubuntu-latest
+    if: vars.VTI_GIT_URL != '' && vars.VTI_OOB_REV != '' && vars.VTI_CONNECT_REV != ''
+    timeout-minutes: 40
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_BUILD_JOBS: "2"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust toolchain
+        run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy && rustup default stable
+      - name: System libraries
+        run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev pkg-config
+      - name: Free runner disk
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+      - name: Pin the VTI dependencies
+        run: scripts/pin-vti.sh --url "${{ vars.VTI_GIT_URL }}" --oob-rev "${{ vars.VTI_OOB_REV }}" --connect-rev "${{ vars.VTI_CONNECT_REV }}"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            modules/connect-service/target
+          key: cargo-connect-${{ hashFiles('modules/connect-service/Cargo.toml') }}-${{ vars.VTI_CONNECT_REV }}
       - name: Connect service
         working-directory: modules/connect-service
         run: cargo update && cargo test --features fake-vta
