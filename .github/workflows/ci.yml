@@ -9,20 +9,28 @@ permissions:
   contents: read
 
 jobs:
+  # Every `uses:` names a full commit SHA with a version comment (scripts/check-workflow-action-pins.sh).
+  action-pins:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check action pins
+        run: bash scripts/check-workflow-action-pins.sh
+
   # The native core must stand without any module (design note section 3.1, rule 5).
   native:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Delete modules/
         run: rm -rf modules
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
       - name: Rust toolchain
         run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy && rustup default stable
-      - uses: actions/cache@v4
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
@@ -56,7 +64,7 @@ jobs:
       CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_BUILD_JOBS: "2"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Rust toolchain
         run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy && rustup default stable
       - name: System libraries (the keyring backend links libdbus)
@@ -65,7 +73,7 @@ jobs:
         run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
       - name: Pin the VTI dependencies
         run: scripts/pin-vti.sh --url "${{ vars.VTI_GIT_URL }}" --oob-rev "${{ vars.VTI_OOB_REV }}" --connect-rev "${{ vars.VTI_CONNECT_REV }}"
-      - uses: actions/cache@v4
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
@@ -89,7 +97,7 @@ jobs:
       CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_BUILD_JOBS: "2"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Rust toolchain
         run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy && rustup default stable
       - name: System libraries
@@ -98,7 +106,7 @@ jobs:
         run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
       - name: Pin the VTI dependencies
         run: scripts/pin-vti.sh --url "${{ vars.VTI_GIT_URL }}" --oob-rev "${{ vars.VTI_OOB_REV }}" --connect-rev "${{ vars.VTI_CONNECT_REV }}"
-      - uses: actions/cache@v4
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
@@ -114,7 +122,7 @@ jobs:
     runs-on: ubuntu-latest
     if: github.event_name == 'pull_request'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - name: Check sign-offs
