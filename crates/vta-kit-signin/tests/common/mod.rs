@@ -15,6 +15,7 @@ use vta_kit_signin::store::{MemoryStore, SigninStore};
 use vti_common::auth::session::now_epoch;
 use vti_common::error::AppError;
 use vti_oob_server::HttpContext;
+use vti_oob_server::types::StepProof;
 use vti_trust_task_server::InMemoryAcceptedIds;
 
 pub const SERVICE: &str = "did:webvh:scidsvc:signin.example.org";
@@ -26,8 +27,12 @@ pub struct TrustingCrypto;
 
 #[async_trait::async_trait]
 impl Crypto for TrustingCrypto {
-    async fn sign_step(&self, response: &mut Value) -> Result<(), String> {
-        response["proof"] = proof(SERVICE, "assertionMethod");
+    async fn sign_step(&self, response: &mut Value, step: StepProof) -> Result<(), String> {
+        let purpose = match step {
+            StepProof::Authentication => "authentication",
+            _ => "assertionMethod",
+        };
+        response["proof"] = proof(SERVICE, purpose);
         Ok(())
     }
     async fn sign_response(&self, response: &mut Value) -> Result<(), AppError> {

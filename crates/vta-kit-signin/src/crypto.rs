@@ -5,6 +5,7 @@ use vta_sdk::trust_task_proof::TrustTaskVmResolver;
 use vta_sdk::trust_task_sign::{HolderKey, sign_in_place_with, sign_object_for_assertion};
 use vti_common::error::AppError;
 use vti_common::trust_task::envelope::{EnvelopeRole, seal_envelope};
+use vti_oob_server::types::StepProof;
 
 use crate::host::Crypto;
 
@@ -29,11 +30,24 @@ impl VtaCrypto {
 
 #[async_trait::async_trait]
 impl Crypto for VtaCrypto {
-    async fn sign_step(&self, response: &mut Value) -> Result<(), String> {
+    async fn sign_step(&self, response: &mut Value, proof: StepProof) -> Result<(), String> {
         seal_envelope(response, &self.service_did, EnvelopeRole::Response).map_err(|e| e.to_string())?;
-        sign_object_for_assertion(response, &self.key)
-            .await
-            .map_err(|e| e.to_string())
+        match proof {
+            StepProof::Attestation => sign_object_for_assertion(response, &self.key)
+                .await
+                .map_err(|e| e.to_string()),
+            // The document's own type decides the purpose: an `auth/oob` response is not an attestation type.
+            StepProof::Authentication => {
+                let mut doc: trust_tasks_rs::TrustTask<Value> =
+                    serde_json::from_value(response.clone()).map_err(|e| e.to_string())?;
+                sign_in_place_with(&mut doc, &self.key)
+                    .await
+                    .map_err(|e| e.to_string())?;
+                *response = serde_json::to_value(doc).map_err(|e| e.to_string())?;
+                Ok(())
+            }
+            other => Err(format!("unknown sign-in step proof {other:?}")),
+        }
     }
 
     async fn sign_response(&self, doc: &mut Value) -> Result<(), AppError> {

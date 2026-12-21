@@ -23,6 +23,7 @@ use serde_json::Value;
 use vti_common::auth::session::now_epoch;
 use vti_common::error::AppError;
 use vti_common::store::KeyspaceHandle;
+use vti_oob_server::types::StepProof;
 use vti_oob_server::{
     Approved, Audience, Completion, DECISION_WINDOW_SECS, Eligibility, Gate, HttpContext, SESSION_EXT, SignInEvent,
 };
@@ -87,8 +88,9 @@ impl Settings {
 /// What the host needs of the service's keys.
 #[async_trait::async_trait]
 pub trait Crypto: Send + Sync {
-    /// Sign a step or answer for `assertionMethod`, in place (steps 1 and 2, `respond`, `cancel`).
-    async fn sign_step(&self, response: &mut Value) -> Result<(), String>;
+    /// Sign a step or answer in place (steps 1 and 2, `respond`, `cancel`): for `assertionMethod` when `proof` is
+    /// [`StepProof::Attestation`], for `authentication` when it is [`StepProof::Authentication`].
+    async fn sign_step(&self, response: &mut Value, proof: StepProof) -> Result<(), String>;
     /// Sign a response document for `authentication`, in place, after sealing its envelope (the door's responses).
     async fn sign_response(&self, response: &mut Value) -> Result<(), AppError>;
     /// Verify a carried document's proof as received, made for `authentication`. Returns the proven signer DID.
@@ -227,8 +229,14 @@ impl vti_oob_server::OobHost for OobHost {
         Some(self.inner.settings.service_name.clone()).filter(|n| !n.is_empty())
     }
 
-    async fn sign_step(&self, response: &mut Value) -> Result<(), String> {
-        self.inner.crypto.sign_step(response).await
+    /// The service's one key is listed under both `authentication` and `assertionMethod`, so it can serve the attested
+    /// exchange as well as the operational one.
+    async fn serves_attested_steps(&self) -> Result<bool, String> {
+        Ok(true)
+    }
+
+    async fn sign_step(&self, response: &mut Value, proof: StepProof) -> Result<(), String> {
+        self.inner.crypto.sign_step(response, proof).await
     }
 
     async fn verify_authentication(&self, received: &Value) -> Result<String, AppError> {

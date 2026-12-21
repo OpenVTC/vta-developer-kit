@@ -22,12 +22,12 @@ vta-crypto = ["dep:vta-sdk"]
 # Assumption (docs/assumptions.md, step 7): path dependencies on a checkout of the VTI tree at the commit that has the
 # inbound-cookie change on `HttpContext` (`feat/oidc-integration`, #3389). Fallback: a git dependency, or vendoring
 # `HttpContext::with_cookies`/`cookie` once #3389 is merged and published.
-vti-oob-server = { path = "../../.vti/oob/vti-oob-server" }
-vti-common = { path = "../../.vti/oob/vti-common" }
-vti-trust-task-server = { path = "../../.vti/oob/vti-trust-task-server" }
-vti-specs-core = { path = "../../.vti/oob/vti-specs-core" }
-trust-tasks-rs = { version = "0.47", default-features = false, features = ["validate"] }
-vta-sdk = { path = "../../.vti/oob/vta-sdk", default-features = false, features = ["proof-verify", "client"], optional = true }
+vti-oob-server = { git = "https://github.com/bmiller59/verifiable-trust-infrastructure", rev = "a49511d28" }
+vti-common = { git = "https://github.com/bmiller59/verifiable-trust-infrastructure", rev = "a49511d28" }
+vti-trust-task-server = { git = "https://github.com/bmiller59/verifiable-trust-infrastructure", rev = "a49511d28" }
+vti-specs-core = { git = "https://github.com/bmiller59/verifiable-trust-infrastructure", rev = "a49511d28" }
+trust-tasks-rs = { version = "0.48", default-features = false, features = ["validate"] }
+vta-sdk = { git = "https://github.com/bmiller59/verifiable-trust-infrastructure", rev = "a49511d28", default-features = false, features = ["proof-verify", "client"], optional = true }
 
 async-trait = "0.1"
 axum = "0.8"
