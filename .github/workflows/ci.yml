@@ -53,6 +53,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Rust toolchain
         run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy && rustup default stable
+      - name: System libraries (the keyring backend links libdbus)
+        run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev pkg-config
       - name: Pin the VTI dependencies
         run: scripts/pin-vti.sh --url "${{ vars.VTI_GIT_URL }}" --oob-rev "${{ vars.VTI_OOB_REV }}" --connect-rev "${{ vars.VTI_CONNECT_REV }}"
       - name: Sign-in crate
