@@ -1,0 +1,268 @@
+{
+  "version": 1,
+  "about": "Language-neutral contract cases. Step forms: {call,on?,with?,as?,expect?} drives the client; {provider:...} drives the fake or a test VTA; {events:[...]} asserts the events seen since the last events step. expect is {ok: subset} or {error, reason?, message?, retryAfter?}. A string starting with $ is a variable path ($c1.id). The runner subscribes to events before the first step.",
+  "constants": { "purpose": "https://purposes.example/travel-booking", "vta": "did:web:vta.example.com" },
+  "presets": {
+    "granted": [
+      { "call": "requestAccess", "as": "c1", "with": { "target": { "vta": "did:web:vta.example.com" }, "label": "Trip planner", "categories": ["travel_preferences"], "purposes": ["https://purposes.example/travel-booking"], "actions": ["read"] } },
+      { "provider": "decide", "on": "c1", "decision": "approve" },
+      { "call": "waitForGrant", "on": "c1", "expect": { "ok": { "state": "granted", "confirmed": false } } }
+    ],
+    "confirmed": [
+      { "preset": "granted" },
+      { "call": "confirm", "on": "c1", "expect": { "ok": { "confirmed": true } } }
+    ],
+    "granted-rw": [
+      { "call": "requestAccess", "as": "c1", "with": { "target": { "vta": "did:web:vta.example.com" }, "label": "Trip planner", "categories": ["travel_preferences"], "purposes": ["https://purposes.example/travel-booking"], "actions": ["read", "write"] } },
+      { "provider": "decide", "on": "c1", "decision": "approve" },
+      { "call": "waitForGrant", "on": "c1", "expect": { "ok": { "state": "granted", "confirmed": false } } }
+    ],
+    "confirmed-rw": [
+      { "preset": "granted-rw" },
+      { "call": "confirm", "on": "c1" }
+    ]
+  },
+  "cases": [
+    { "id": "request-returns-a-pending-unconfirmed-connection", "steps": [
+      { "call": "requestAccess", "as": "c1", "with": { "target": { "vta": "did:web:vta.example.com" }, "label": "Trip planner", "categories": ["travel_preferences"], "purposes": ["https://purposes.example/travel-booking"], "actions": ["read"] },
+        "expect": { "ok": { "state": "pending", "confirmed": false, "label": "Trip planner", "vta": "did:web:vta.example.com" } } }
+    ] },
+    { "id": "request-with-no-category-is-malformed", "steps": [
+      { "call": "requestAccess", "with": { "target": { "vta": "did:web:vta.example.com" }, "label": "Trip planner", "categories": [], "purposes": ["https://purposes.example/travel-booking"], "actions": ["read"] }, "expect": { "error": "malformed-request" } }
+    ] },
+    { "id": "request-for-a-persistent-grant-is-not-supported", "steps": [
+      { "call": "requestAccess", "with": { "target": { "vta": "did:web:vta.example.com" }, "label": "Trip planner", "categories": ["travel_preferences"], "purposes": ["https://purposes.example/travel-booking"], "actions": ["read"], "grantType": "persistent" }, "expect": { "error": "not-supported" } }
+    ] },
+    { "id": "request-to-an-unreachable-provider-fails-unreachable", "steps": [
+      { "provider": "setReachable", "value": false },
+      { "call": "requestAccess", "with": { "target": { "vta": "did:web:vta.example.com" }, "label": "Trip planner", "categories": ["travel_preferences"], "purposes": ["https://purposes.example/travel-booking"], "actions": ["read"] }, "expect": { "error": "unreachable" } },
+      { "call": "connections", "expect": { "ok": [] } }
+    ] },
+    { "id": "wait-before-a-decision-returns-pending", "steps": [
+      { "call": "requestAccess", "as": "c1", "with": { "target": { "vta": "did:web:vta.example.com" }, "label": "Trip planner", "categories": ["travel_preferences"], "purposes": ["https://purposes.example/travel-booking"], "actions": ["read"] } },
+      { "call": "waitForGrant", "on": "c1", "with": { "timeoutSeconds": 5 }, "expect": { "ok": { "state": "pending" } } }
+    ] },
+    { "id": "wait-after-approval-returns-the-grant-unconfirmed", "steps": [
+      { "preset": "granted" },
+      { "call": "connections", "expect": { "ok": [ { "id": "$c1.id", "state": "granted", "confirmed": false, "access": { "categories": ["travel_preferences"], "actions": ["read"] } } ] } }
+    ] },
+    { "id": "wait-after-a-no-fails-declined-and-leaves-no-grant", "steps": [
+      { "call": "requestAccess", "as": "c1", "with": { "target": { "vta": "did:web:vta.example.com" }, "label": "Trip planner", "categories": ["travel_preferences"], "purposes": ["https://purposes.example/travel-booking"], "actions": ["read"] } },
+      { "provider": "decide", "on": "c1", "decision": "decline" },
+      { "call": "waitForGrant", "on": "c1", "expect": { "error": "declined" } },
+      { "call": "connections", "expect": { "ok": [ { "state": "ended", "endedReason": "declined" } ] } },
+      { "call": "query", "on": "c1", "with": { "purpose": "https://purposes.example/travel-booking" }, "expect": { "error": "declined" } }
+    ] },
+    { "id": "a-wrong-number-reads-as-not-connected", "steps": [
+      { "call": "requestAccess", "as": "c1", "with": { "target": { "vta": "did:web:vta.example.com" }, "label": "Trip planner", "categories": ["travel_preferences"], "purposes": ["https://purposes.example/travel-booking"], "actions": ["read"] } },
+      { "provider": "decide", "on": "c1", "decision": "deny" },
+      { "call": "waitForGrant", "on": "c1", "expect": { "error": "not-connected", "reason": "denied" } },
+      { "call": "query", "on": "c1", "with": { "purpose": "https://purposes.example/travel-booking" }, "expect": { "error": "not-connected", "reason": "denied" } }
+    ] },
+    { "id": "an-undecided-request-expires-after-its-hold", "steps": [
+      { "call": "requestAccess", "as": "c1", "with": { "target": { "vta": "did:web:vta.example.com" }, "label": "Trip planner", "categories": ["travel_preferences"], "purposes": ["https://purposes.example/travel-booking"], "actions": ["read"] } },
+      { "provider": "advance", "seconds": 301 },
+      { "call": "waitForGrant", "on": "c1", "expect": { "error": "expired" } },
+      { "events": [ { "type": "expired", "connection": "$c1.id" } ] }
+    ] },
+    { "id": "an-unconfirmed-connection-reads-for-display-only", "steps": [
+      { "preset": "granted" },
+      { "call": "query", "on": "c1", "with": { "purpose": "https://purposes.example/travel-booking" },
+        "expect": { "ok": { "displayOnly": true, "entries": [ { "ref": "hcp-ref-0001", "category": "travel_preferences", "version": 1 }, { "ref": "hcp-ref-0002", "category": "travel_preferences" } ] } } },
+      { "call": "getEntry", "on": "c1", "with": { "ref": "hcp-ref-0001", "purpose": "https://purposes.example/travel-booking" }, "expect": { "ok": { "displayOnly": true, "entry": { "ref": "hcp-ref-0001" } } } },
+      { "call": "readGrant", "on": "c1", "expect": { "ok": { "access": { "categories": ["travel_preferences"] } } } }
+    ] },
+    { "id": "an-unconfirmed-connection-refuses-createEntry", "steps": [
+      { "preset": "granted-rw" },
+      { "call": "createEntry", "on": "c1", "with": { "category": "travel_preferences", "value": "Likes trains.", "purpose": "https://purposes.example/travel-booking", "idempotencyKey": "k-1" }, "expect": { "error": "not-connected", "reason": "unconfirmed" } },
+      { "provider": "assertNothingWritten" },
+      { "call": "confirm", "on": "c1" },
+      { "call": "query", "on": "c1", "with": { "purpose": "https://purposes.example/travel-booking" }, "expect": { "ok": { "displayOnly": false, "entries": [ { "ref": "hcp-ref-0001" }, { "ref": "hcp-ref-0002" } ] } } }
+    ] },
+    { "id": "an-unconfirmed-connection-refuses-reviseEntry", "steps": [
+      { "preset": "granted-rw" },
+      { "call": "reviseEntry", "on": "c1", "with": { "ref": "hcp-ref-0001", "value": "x", "purpose": "https://purposes.example/travel-booking", "expectedVersion": 1 }, "expect": { "error": "not-connected", "reason": "unconfirmed" } },
+      { "provider": "assertNothingWritten" }
+    ] },
+    { "id": "an-unconfirmed-connection-refuses-withdrawEntry", "steps": [
+      { "preset": "granted-rw" },
+      { "call": "withdrawEntry", "on": "c1", "with": { "ref": "hcp-ref-0001", "purpose": "https://purposes.example/travel-booking" }, "expect": { "error": "not-connected", "reason": "unconfirmed" } },
+      { "provider": "assertNothingWritten" }
+    ] },
+    { "id": "an-unconfirmed-connection-refuses-reportSharing", "steps": [
+      { "preset": "granted-rw" },
+      { "call": "reportSharing", "on": "c1", "with": { "entryRef": "hcp-ref-0001", "recipient": "https://recipient.example", "purpose": "https://purposes.example/travel-booking" }, "expect": { "error": "not-connected", "reason": "unconfirmed" } },
+      { "provider": "assertNothingWritten" }
+    ] },
+    { "id": "confirm-is-idempotent-and-clears-display-only", "steps": [
+      { "preset": "confirmed" },
+      { "call": "confirm", "on": "c1", "expect": { "ok": { "confirmed": true } } },
+      { "call": "query", "on": "c1", "with": { "purpose": "https://purposes.example/travel-booking" }, "expect": { "ok": { "displayOnly": false } } }
+    ] },
+    { "id": "confirm-needs-a-granted-connection", "steps": [
+      { "call": "requestAccess", "as": "c1", "with": { "target": { "vta": "did:web:vta.example.com" }, "label": "Trip planner", "categories": ["travel_preferences"], "purposes": ["https://purposes.example/travel-booking"], "actions": ["read"] } },
+      { "call": "confirm", "on": "c1", "expect": { "error": "not-connected", "reason": "pending" } },
+      { "call": "confirm", "on": "no-such-handle", "raw": true, "expect": { "error": "not-connected", "reason": "unknown-connection" } }
+    ] },
+    { "id": "query-outside-the-granted-category-is-scope-denied", "steps": [
+      { "preset": "confirmed" },
+      { "call": "query", "on": "c1", "with": { "category": "health_context", "purpose": "https://purposes.example/travel-booking" }, "expect": { "error": "scope-denied", "message": "The request is not authorized." } }
+    ] },
+    { "id": "query-for-an-ungranted-purpose-is-scope-denied", "steps": [
+      { "preset": "confirmed" },
+      { "call": "query", "on": "c1", "with": { "purpose": "https://purposes.example/marketing" }, "expect": { "error": "scope-denied" } }
+    ] },
+    { "id": "getEntry-refuses-uniformly-outside-the-grant-and-for-a-missing-entry", "steps": [
+      { "preset": "confirmed" },
+      { "call": "getEntry", "on": "c1", "with": { "ref": "hcp-ref-0003", "purpose": "https://purposes.example/travel-booking" }, "expect": { "error": "scope-denied", "message": "The request is not authorized." } },
+      { "call": "getEntry", "on": "c1", "with": { "ref": "hcp-ref-9999", "purpose": "https://purposes.example/travel-booking" }, "expect": { "error": "scope-denied", "message": "The request is not authorized." } },
+      { "call": "getEntry", "on": "c1", "with": { "ref": "hcp-ref-0002", "purpose": "https://purposes.example/travel-booking" }, "expect": { "ok": { "displayOnly": false, "entry": { "ref": "hcp-ref-0002", "value": "Avoids overnight layovers." } } } }
+    ] },
+    { "id": "createEntry-creates-an-entry-that-queries-return", "steps": [
+      { "preset": "confirmed-rw" },
+      { "call": "createEntry", "on": "c1", "as": "e1", "with": { "category": "travel_preferences", "value": "Likes trains.", "purpose": "https://purposes.example/travel-booking", "idempotencyKey": "k-1" }, "expect": { "ok": { "category": "travel_preferences", "value": "Likes trains.", "version": 1 } } },
+      { "call": "getEntry", "on": "c1", "with": { "ref": "$e1.ref", "purpose": "https://purposes.example/travel-booking" }, "expect": { "ok": { "entry": { "value": "Likes trains." } } } }
+    ] },
+    { "id": "createEntry-with-the-same-key-creates-nothing-twice", "steps": [
+      { "preset": "confirmed-rw" },
+      { "call": "createEntry", "on": "c1", "as": "e1", "with": { "category": "travel_preferences", "value": "Likes trains.", "purpose": "https://purposes.example/travel-booking", "idempotencyKey": "k-1" } },
+      { "call": "createEntry", "on": "c1", "as": "e2", "with": { "category": "travel_preferences", "value": "Likes trains.", "purpose": "https://purposes.example/travel-booking", "idempotencyKey": "k-1" }, "expect": { "ok": { "ref": "$e1.ref" } } },
+      { "call": "query", "on": "c1", "with": { "purpose": "https://purposes.example/travel-booking" }, "expect": { "ok": { "entries": [ {}, {}, {} ] } } }
+    ] },
+    { "id": "createEntry-with-the-same-key-and-other-content-conflicts", "steps": [
+      { "preset": "confirmed-rw" },
+      { "call": "createEntry", "on": "c1", "with": { "category": "travel_preferences", "value": "Likes trains.", "purpose": "https://purposes.example/travel-booking", "idempotencyKey": "k-1" } },
+      { "call": "createEntry", "on": "c1", "with": { "category": "travel_preferences", "value": "Likes planes.", "purpose": "https://purposes.example/travel-booking", "idempotencyKey": "k-1" }, "expect": { "error": "idempotency-conflict" } },
+      { "call": "query", "on": "c1", "with": { "purpose": "https://purposes.example/travel-booking" }, "expect": { "ok": { "entries": [ {}, {}, {} ] } } }
+    ] },
+    { "id": "createEntry-without-the-write-action-is-scope-denied", "steps": [
+      { "preset": "confirmed" },
+      { "call": "createEntry", "on": "c1", "with": { "category": "travel_preferences", "value": "Likes trains.", "purpose": "https://purposes.example/travel-booking", "idempotencyKey": "k-1" }, "expect": { "error": "scope-denied" } }
+    ] },
+    { "id": "createEntry-outside-the-granted-category-is-scope-denied", "steps": [
+      { "preset": "confirmed-rw" },
+      { "call": "createEntry", "on": "c1", "with": { "category": "health_context", "value": "x", "purpose": "https://purposes.example/travel-booking", "idempotencyKey": "k-1" }, "expect": { "error": "scope-denied" } }
+    ] },
+    { "id": "createEntry-with-no-value-or-key-is-malformed", "steps": [
+      { "preset": "confirmed-rw" },
+      { "call": "createEntry", "on": "c1", "with": { "category": "travel_preferences", "value": "", "purpose": "https://purposes.example/travel-booking", "idempotencyKey": "k-1" }, "expect": { "error": "malformed-request" } },
+      { "call": "createEntry", "on": "c1", "with": { "category": "travel_preferences", "value": "x", "purpose": "https://purposes.example/travel-booking", "idempotencyKey": "" }, "expect": { "error": "malformed-request" } }
+    ] },
+    { "id": "reviseEntry-bumps-the-version-and-a-stale-version-conflicts", "steps": [
+      { "preset": "confirmed-rw" },
+      { "call": "reviseEntry", "on": "c1", "with": { "ref": "hcp-ref-0001", "value": "Prefers window seats.", "purpose": "https://purposes.example/travel-booking", "expectedVersion": 1 }, "expect": { "ok": { "ref": "hcp-ref-0001", "version": 2, "value": "Prefers window seats." } } },
+      { "call": "reviseEntry", "on": "c1", "with": { "ref": "hcp-ref-0001", "value": "Again.", "purpose": "https://purposes.example/travel-booking", "expectedVersion": 1 }, "expect": { "error": "version-conflict" } },
+      { "call": "getEntry", "on": "c1", "with": { "ref": "hcp-ref-0001", "purpose": "https://purposes.example/travel-booking" }, "expect": { "ok": { "entry": { "version": 2, "value": "Prefers window seats." } } } }
+    ] },
+    { "id": "reviseEntry-needs-the-write-action", "steps": [
+      { "preset": "confirmed" },
+      { "call": "reviseEntry", "on": "c1", "with": { "ref": "hcp-ref-0001", "value": "x", "purpose": "https://purposes.example/travel-booking", "expectedVersion": 1 }, "expect": { "error": "scope-denied" } }
+    ] },
+    { "id": "withdrawEntry-removes-the-entry-from-the-grant-s-view", "steps": [
+      { "preset": "confirmed-rw" },
+      { "call": "withdrawEntry", "on": "c1", "with": { "ref": "hcp-ref-0001", "purpose": "https://purposes.example/travel-booking" }, "expect": { "ok": {} } },
+      { "call": "getEntry", "on": "c1", "with": { "ref": "hcp-ref-0001", "purpose": "https://purposes.example/travel-booking" }, "expect": { "error": "scope-denied" } },
+      { "call": "query", "on": "c1", "with": { "purpose": "https://purposes.example/travel-booking" }, "expect": { "ok": { "entries": [ { "ref": "hcp-ref-0002" } ] } } }
+    ] },
+    { "id": "readGrant-says-what-was-granted", "steps": [
+      { "preset": "confirmed" },
+      { "call": "readGrant", "on": "c1", "expect": { "ok": { "access": { "categories": ["travel_preferences"], "purposes": ["https://purposes.example/travel-booking"], "actions": ["read"] } } } }
+    ] },
+    { "id": "relinquish-ends-the-connection", "steps": [
+      { "preset": "confirmed" },
+      { "call": "relinquish", "on": "c1", "expect": { "ok": {} } },
+      { "call": "query", "on": "c1", "with": { "purpose": "https://purposes.example/travel-booking" }, "expect": { "error": "not-connected", "reason": "relinquished" } },
+      { "call": "relinquish", "on": "c1", "expect": { "ok": {} } },
+      { "call": "connections", "expect": { "ok": [ { "state": "ended", "endedReason": "relinquished" } ] } }
+    ] },
+    { "id": "relinquish-works-on-an-unconfirmed-connection", "steps": [
+      { "preset": "granted" },
+      { "call": "relinquish", "on": "c1", "expect": { "ok": {} } }
+    ] },
+    { "id": "reportSharing-reports-onward-sharing", "steps": [
+      { "preset": "confirmed" },
+      { "call": "reportSharing", "on": "c1", "with": { "entryRef": "hcp-ref-0001", "recipient": "https://recipient.example", "purpose": "https://purposes.example/travel-booking" }, "expect": { "ok": {} } },
+      { "call": "reportSharing", "on": "c1", "with": { "entryRef": "hcp-ref-0001", "recipient": "", "purpose": "https://purposes.example/travel-booking" }, "expect": { "error": "malformed-request" } },
+      { "call": "reportSharing", "on": "c1", "with": { "entryRef": "hcp-ref-0003", "recipient": "https://recipient.example", "purpose": "https://purposes.example/travel-booking" }, "expect": { "error": "scope-denied" } }
+    ] },
+    { "id": "revocation-ends-the-connection-and-tells-the-listener", "steps": [
+      { "preset": "confirmed" },
+      { "provider": "revoke", "on": "c1" },
+      { "events": [ { "type": "revoked", "connection": "$c1.id" } ] },
+      { "call": "query", "on": "c1", "with": { "purpose": "https://purposes.example/travel-booking" }, "expect": { "error": "revoked" } },
+      { "call": "connections", "expect": { "ok": [ { "state": "ended", "endedReason": "revoked" } ] } }
+    ] },
+    { "id": "a-grant-expires-after-24-hours-at-most", "steps": [
+      { "preset": "confirmed" },
+      { "call": "readGrant", "on": "c1", "as": "g1" },
+      { "provider": "advance", "seconds": 86400 },
+      { "events": [ { "type": "expired", "connection": "$c1.id" } ] },
+      { "call": "query", "on": "c1", "with": { "purpose": "https://purposes.example/travel-booking" }, "expect": { "error": "expired" } },
+      { "call": "connections", "expect": { "ok": [ { "state": "ended", "endedReason": "expired" } ] } }
+    ] },
+    { "id": "a-directive-arrives-once-with-a-result-and-as-an-event", "steps": [
+      { "preset": "confirmed" },
+      { "provider": "addDirective", "on": "c1", "text": "Do not share this with third parties." },
+      { "call": "query", "on": "c1", "with": { "purpose": "https://purposes.example/travel-booking" }, "expect": { "ok": { "directives": [ { "text": "Do not share this with third parties." } ] } } },
+      { "events": [ { "type": "directive", "connection": "$c1.id", "directive": { "text": "Do not share this with third parties." } } ] },
+      { "call": "query", "on": "c1", "with": { "purpose": "https://purposes.example/travel-booking" }, "expect": { "ok": { "directives": [] } } }
+    ] },
+    { "id": "connections-lists-every-connection-with-its-own-state", "steps": [
+      { "preset": "confirmed" },
+      { "call": "requestAccess", "as": "c2", "with": { "target": { "vta": "did:web:vta.example.com" }, "label": "Other app", "categories": ["travel_preferences"], "purposes": ["https://purposes.example/travel-booking"], "actions": ["read"] } },
+      { "call": "connections", "expect": { "ok": [ { "id": "$c1.id", "state": "granted", "confirmed": true }, { "id": "$c2.id", "state": "pending", "label": "Other app" } ] } }
+    ] },
+    { "id": "local-operations-work-while-the-provider-is-unreachable", "steps": [
+      { "preset": "granted" },
+      { "provider": "setReachable", "value": false },
+      { "call": "confirm", "on": "c1", "expect": { "ok": { "confirmed": true } } },
+      { "call": "connections", "expect": { "ok": [ { "state": "granted" } ] } },
+      { "call": "query", "on": "c1", "with": { "purpose": "https://purposes.example/travel-booking" }, "expect": { "error": "unreachable" } },
+      { "provider": "setReachable", "value": true },
+      { "call": "query", "on": "c1", "with": { "purpose": "https://purposes.example/travel-booking" }, "expect": { "ok": { "displayOnly": false } } }
+    ] },
+    { "id": "the-provider-s-invalid-token-ends-the-connection-as-revoked", "steps": [
+      { "preset": "confirmed" },
+      { "provider": "failNext", "code": "invalid-token" },
+      { "call": "query", "on": "c1", "with": { "purpose": "https://purposes.example/travel-booking" }, "expect": { "error": "invalid-token" } },
+      { "events": [ { "type": "revoked", "connection": "$c1.id" } ] },
+      { "call": "query", "on": "c1", "with": { "purpose": "https://purposes.example/travel-booking" }, "expect": { "error": "revoked" } }
+    ] },
+    { "id": "the-provider-s-credential-invalid-passes-through", "steps": [
+      { "preset": "confirmed-rw" },
+      { "provider": "failNext", "code": "credential-invalid" },
+      { "call": "createEntry", "on": "c1", "with": { "category": "travel_preferences", "value": "x", "purpose": "https://purposes.example/travel-booking", "idempotencyKey": "k-1" }, "expect": { "error": "credential-invalid" } },
+      { "call": "createEntry", "on": "c1", "with": { "category": "travel_preferences", "value": "x", "purpose": "https://purposes.example/travel-booking", "idempotencyKey": "k-1" }, "expect": { "ok": { "version": 1 } } }
+    ] },
+    { "id": "the-provider-s-subject-unavailable-passes-through", "steps": [
+      { "preset": "confirmed" },
+      { "provider": "failNext", "code": "subject-unavailable" },
+      { "call": "query", "on": "c1", "with": { "purpose": "https://purposes.example/travel-booking" }, "expect": { "error": "subject-unavailable" } },
+      { "call": "query", "on": "c1", "with": { "purpose": "https://purposes.example/travel-booking" }, "expect": { "ok": { "displayOnly": false } } }
+    ] },
+    { "id": "the-provider-s-rate-limit-carries-retryAfter", "steps": [
+      { "preset": "confirmed" },
+      { "provider": "failNext", "code": "rate-limited" },
+      { "call": "query", "on": "c1", "with": { "purpose": "https://purposes.example/travel-booking" }, "expect": { "error": "rate-limited", "retryAfter": 30 } }
+    ] },
+    { "id": "the-provider-s-unsupported-version-passes-through", "steps": [
+      { "preset": "confirmed" },
+      { "provider": "failNext", "code": "unsupported-version" },
+      { "call": "readGrant", "on": "c1", "expect": { "error": "unsupported-version" } }
+    ] },
+    { "id": "no-output-holds-an-access-token", "steps": [
+      { "preset": "confirmed-rw" },
+      { "call": "createEntry", "on": "c1", "as": "e1", "with": { "category": "travel_preferences", "value": "Likes trains.", "purpose": "https://purposes.example/travel-booking", "idempotencyKey": "k-1" } },
+      { "call": "reviseEntry", "on": "c1", "with": { "ref": "$e1.ref", "value": "Likes boats.", "purpose": "https://purposes.example/travel-booking", "expectedVersion": 1 } },
+      { "call": "query", "on": "c1", "with": { "purpose": "https://purposes.example/travel-booking" } },
+      { "call": "readGrant", "on": "c1" },
+      { "call": "query", "on": "c1", "with": { "category": "health_context", "purpose": "https://purposes.example/travel-booking" }, "expect": { "error": "scope-denied" } },
+      { "provider": "failNext", "code": "rate-limited" },
+      { "call": "query", "on": "c1", "with": { "purpose": "https://purposes.example/travel-booking" }, "expect": { "error": "rate-limited" } },
+      { "provider": "revoke", "on": "c1" },
+      { "call": "query", "on": "c1", "with": { "purpose": "https://purposes.example/travel-booking" }, "expect": { "error": "revoked" } },
+      { "call": "connections" },
+      { "provider": "assertNoToken" }
+    ] }
+  ]
+}

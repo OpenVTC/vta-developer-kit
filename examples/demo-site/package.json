@@ -1,0 +1,16 @@
+{
+  "name": "@vta-developer-kit/demo-site",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "description": "A demo site that connects a visitor's context through the kit's interface. In step 1 it runs on the in-memory fake.",
+  "scripts": {
+    "start": "node serve.mjs",
+    "test": "npm run build --workspace @vta-developer-kit/hcp && node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "@vta-developer-kit/interface": "*",
+    "@vta-developer-kit/hcp": "*"
+  }
+}

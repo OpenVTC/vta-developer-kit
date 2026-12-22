@@ -1,0 +1,96 @@
+{
+  "version": 1,
+  "about": "Language-neutral sign-in cases: the flow tests of crates/vta-kit-signin (tests/flow.rs), run against any host that serves auth/oob request/0.2, claim/0.2, prove/0.3, respond/0.3, redeem/0.2 with the kit's binding rule. The host under test trusts a carried document's issuer and checks only the proof purpose (the proofs are covered elsewhere), keeps its state in memory and answers a held redeem with 'pending' after a short hold. Keys are named k<N>: the did:key of the Ed25519 seed of 32 bytes of value N. Cookies are named: c1, c2 ... each is a fresh random binding secret sent as __Host-vta_signin. A string starting with $ is a variable: a constant (constants) or a step's result by its 'as' name and a dotted path ($d1.body.payload.subject). Steps: start {browser, wallet, cookie?, as} (request, claim and a first redeem, asserting pending; result req, number, browser, wallet, cookie); approve {start, who, as} (prove with the right number, then an approving grant; asserts approved; result step2); prove {start, who, number: right|wrong, as}; proveReplay {of, start, as} (the identify document of an earlier prove, re-addressed to another start); request {key, cookie?, as}; claim {key, req, as}; redeem {start, cookie?, plantedSession?, as} (cookie defaults to the start's, 'none' sends none); expire {start, field: claimDeadline|decisionDeadline}; plantSession {as, did}; session {cookieOf|id, as} (looks a session up; result did or null); bound {req, cookie, as} (whether the request is bound to that cookie); assert {...}. Result of a wire step: body, cookies (the Set-Cookie strings), sessionId (the value of a single session cookie). expect: code, codeOneOf, payload (subset match), payloadAbsent, detailsAbsent, detailsEq, cookies {none | count}, cookieAttrs {has, hasNot, startsWith}, equals [a, b], notEquals [a, b], isSessionId, null.",
+  "constants": {
+    "service": "did:webvh:scidsvc:signin.example.org",
+    "serviceName": "Example Service",
+    "origin": "https://signin.example.org",
+    "alice": "did:webvh:scidalice:alice.example.org",
+    "bindCookie": "__Host-vta_signin",
+    "sessionCookie": "__Host-vta_session"
+  },
+  "cases": [
+    { "id": "a-wallet-approves-and-redeem-returns-the-persona-once-with-a-session-cookie", "steps": [
+      { "op": "start", "browser": "k1", "wallet": "k2", "cookie": "c1", "as": "s" },
+      { "op": "approve", "start": "s", "who": "$alice", "as": "a" },
+      { "op": "redeem", "start": "s", "as": "d1",
+        "expect": { "payload": { "subject": "$alice", "amr": ["did", "oob", "uv"], "displayName": "$serviceName" },
+                    "cookies": { "count": 1 },
+                    "cookieAttrs": { "startsWith": "__Host-vta_session=", "has": ["__Host-", "Secure", "HttpOnly", "SameSite=Lax", "Path=/", "Max-Age="], "hasNot": ["Domain"] } } },
+      { "op": "session", "cookieOf": "d1", "as": "sess", "expect": { "did": "$alice" } },
+      { "op": "redeem", "start": "s", "as": "d2", "expect": { "code": "auth/oob:alreadyDecided", "cookies": { "none": true } } }
+    ] },
+    { "id": "a-wrong-number-denies-the-request", "steps": [
+      { "op": "start", "browser": "k3", "wallet": "k4", "cookie": "c1", "as": "s" },
+      { "op": "prove", "start": "s", "who": "$alice", "number": "wrong", "as": "p", "expect": { "code": "auth/oob/prove:numberMismatch" } },
+      { "op": "redeem", "start": "s", "as": "d", "expect": { "code": "auth/oob/redeem:declined", "cookies": { "none": true } } }
+    ] },
+    { "id": "an-expired-request-cannot-be-claimed-or-redeemed-into-a-session", "steps": [
+      { "op": "request", "key": "k5", "cookie": "c1", "as": "r" },
+      { "op": "expire", "req": "r", "field": "claimDeadline" },
+      { "op": "claim", "key": "k6", "req": "r", "as": "c", "expect": { "codeOneOf": ["auth/oob:requestExpired", "auth/oob:requestNotFound"] } },
+      { "op": "redeem", "req": "r", "key": "k5", "cookie": "c1", "as": "d", "expect": { "cookies": { "none": true }, "payloadAbsent": ["subject"] } }
+    ] },
+    { "id": "an-approval-that-runs-out-before-redeem-gets-no-session", "steps": [
+      { "op": "start", "browser": "k7", "wallet": "k8", "cookie": "c1", "as": "s" },
+      { "op": "approve", "start": "s", "who": "$alice", "as": "a" },
+      { "op": "expire", "start": "s", "field": "decisionDeadline" },
+      { "op": "redeem", "start": "s", "as": "d", "expect": { "cookies": { "none": true }, "payloadAbsent": ["subject"] } }
+    ] },
+    { "id": "a-replayed-carried-document-is-refused", "steps": [
+      { "op": "start", "browser": "k11", "wallet": "k9", "cookie": "c1", "as": "s1" },
+      { "op": "prove", "start": "s1", "who": "$alice", "number": "right", "as": "p1", "expect": { "payload": { "identifiedAs": "$alice" } } },
+      { "op": "start", "browser": "k12", "wallet": "k10", "cookie": "c2", "as": "s2" },
+      { "op": "proveReplay", "of": "p1", "start": "s2", "as": "p2", "expect": { "code": "auth/oob:notAuthorized" } }
+    ] },
+    { "id": "a-redeem-without-the-cookie-the-request-was-bound-to-gets-no-session", "steps": [
+      { "op": "start", "browser": "k13", "wallet": "k14", "cookie": "c1", "as": "s" },
+      { "op": "approve", "start": "s", "who": "$alice", "as": "a" },
+      { "op": "redeem", "start": "s", "cookie": "none", "as": "none", "expect": { "code": "auth/oob:notAuthorized", "cookies": { "none": true }, "payloadAbsent": ["subject"] } },
+      { "op": "redeem", "start": "s", "as": "late", "expect": { "cookies": { "none": true }, "payloadAbsent": ["subject"] } }
+    ] },
+    { "id": "a-redeem-with-another-cookie-gets-no-session", "steps": [
+      { "op": "start", "browser": "k15", "wallet": "k16", "cookie": "c1", "as": "s" },
+      { "op": "approve", "start": "s", "who": "$alice", "as": "a" },
+      { "op": "redeem", "start": "s", "cookie": "c2", "as": "r", "expect": { "code": "auth/oob:notAuthorized", "cookies": { "none": true } } }
+    ] },
+    { "id": "a-request-that-carried-no-binding-cookie-can-never-get-a-session", "steps": [
+      { "op": "start", "browser": "k17", "wallet": "k18", "cookie": "none", "as": "s" },
+      { "op": "approve", "start": "s", "who": "$alice", "as": "a" },
+      { "op": "redeem", "start": "s", "cookie": "c1", "as": "r", "expect": { "code": "auth/oob:notAuthorized", "cookies": { "none": true } } }
+    ] },
+    { "id": "one-cookie-binds-one-request", "steps": [
+      { "op": "request", "key": "k19", "cookie": "c1", "as": "r1" },
+      { "op": "request", "key": "k20", "cookie": "c1", "as": "r2" },
+      { "op": "bound", "req": "r1", "cookie": "c1", "as": "b1", "expect": { "equals": ["$b1", true] } },
+      { "op": "bound", "req": "r2", "cookie": "c1", "as": "b2", "expect": { "equals": ["$b2", false] } }
+    ] },
+    { "id": "the-session-id-is-fresh-and-one-the-browser-brought-is-ended", "steps": [
+      { "op": "plantSession", "as": "planted", "did": "did:key:old" },
+      { "op": "start", "browser": "k21", "wallet": "k22", "cookie": "c1", "as": "s" },
+      { "op": "approve", "start": "s", "who": "$alice", "as": "a" },
+      { "op": "redeem", "start": "s", "plantedSession": "planted", "as": "d", "expect": { "cookies": { "count": 1 } } },
+      { "op": "assert", "notEquals": ["$d.sessionId", "$planted.id"], "isSessionId": "$d.sessionId" },
+      { "op": "session", "id": "$planted.id", "as": "old", "expect": { "null": true } },
+      { "op": "session", "id": "$d.sessionId", "as": "new", "expect": { "did": "$alice" } },
+      { "op": "start", "browser": "k23", "wallet": "k24", "cookie": "c2", "as": "s2" },
+      { "op": "approve", "start": "s2", "who": "$alice", "as": "a2" },
+      { "op": "redeem", "start": "s2", "as": "d2" },
+      { "op": "assert", "notEquals": ["$d2.sessionId", "$d.sessionId"] }
+    ] },
+    { "id": "a-persona-the-policy-does-not-know-is-refused-without-a-reason", "policy": "denyAlice", "steps": [
+      { "op": "start", "browser": "k25", "wallet": "k26", "cookie": "c1", "as": "s" },
+      { "op": "prove", "start": "s", "who": "$alice", "number": "right", "as": "p", "expect": { "code": "auth/oob:notAuthorized" } },
+      { "op": "redeem", "start": "s", "as": "d", "expect": { "code": "auth/oob/redeem:declined", "detailsAbsent": ["reason"], "cookies": { "none": true } } }
+    ] },
+    { "id": "a-persona-refused-after-it-proved-itself-is-told-and-gets-no-session", "policy": "removedMidway", "steps": [
+      { "op": "start", "browser": "k27", "wallet": "k28", "cookie": "c1", "as": "s" },
+      { "op": "prove", "start": "s", "who": "$alice", "number": "right", "as": "p", "expect": { "code": "auth/oob:notAuthorized" } },
+      { "op": "redeem", "start": "s", "as": "d", "expect": { "code": "auth/oob/redeem:declined", "detailsEq": { "reason": "notAdmitted" }, "cookies": { "none": true } } }
+    ] },
+    { "id": "the-binding-cookie-name-is-host-prefixed", "steps": [
+      { "op": "assert", "startsWith": ["$bindCookie", "__Host-"] },
+      { "op": "assert", "startsWith": ["$sessionCookie", "__Host-"] }
+    ] }
+  ]
+}

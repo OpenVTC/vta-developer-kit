@@ -1,0 +1,13 @@
+{
+	local_certs
+	auto_https disable_redirects
+	skip_install_trust
+}
+https://{$VTA_HOST} {
+	tls internal
+	reverse_proxy vta:8100
+}
+https://{$MEDIATOR_HOST} {
+	tls internal
+	reverse_proxy mediator:7037
+}

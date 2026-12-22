@@ -1,0 +1,67 @@
+[package]
+name = "vta-kit-connect-service"
+version = "0.0.0"
+description = "The connect service: the kit's HCP interface as JSON on loopback, for a language with no native library."
+edition = "2024"
+rust-version = "1.95"
+license = "Apache-2.0"
+repository = "https://github.com/OpenVTC/vta-developer-kit"
+publish = false
+
+# Its own workspace root, outside the kit's root workspace (listed under `exclude` there): it builds on the
+# verifiable-trust-infrastructure tree, and nothing native may depend on `modules/` (design note section 3.1).
+[workspace]
+
+[features]
+default = []
+# A local fake VTA for tests and the Python example: a provider process, an HTTP wire to it, and a clock it moves.
+# Never in a build that talks to a real VTA: it turns on the client's `test-support` hooks.
+fake-vta = ["vta-hcp-client/test-support"]
+
+[[bin]]
+name = "vta-kit-connect"
+path = "src/main.rs"
+
+[[bin]]
+name = "fake-vta"
+path = "src/bin/fake_vta.rs"
+required-features = ["fake-vta"]
+
+# The tests drive the real binaries over a fake VTA, which only the `fake-vta` build has.
+[[test]]
+name = "contract"
+required-features = ["fake-vta"]
+
+[[test]]
+name = "api_cases"
+required-features = ["fake-vta"]
+
+[[test]]
+name = "safety"
+required-features = ["fake-vta"]
+
+[dependencies]
+# Assumption (docs/assumptions.md, step 13): a path dependency on a detached worktree of the VTI commit that has
+# persistent grants (`feat/hcp-14`, 630059969). Fallback: a git or crates dependency once the library is published.
+vta-hcp-client = { git = "https://github.com/bmiller59/verifiable-trust-infrastructure", rev = "b0cc452d1" }
+vta-kit-interface = { path = "../../crates/vta-kit-interface", default-features = false }
+trust-tasks-rs = { version = "0.47", default-features = false, features = ["validate"] }
+
+async-trait = "0.1"
+axum = "0.8"
+getrandom = "0.4"
+hex = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+tokio = { version = "1.49", features = ["rt-multi-thread", "macros", "net", "sync", "signal", "time", "io-util"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+tempfile = "3"
+vta-kit-interface = { path = "../../crates/vta-kit-interface" }
+
+[lints.rust]
+unsafe_code = "forbid"

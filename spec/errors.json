@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "codes": [
+    { "code": "malformed-request", "origin": "hcp", "message": "The request is not valid." },
+    { "code": "invalid-token", "origin": "hcp", "message": "The grant is no longer accepted." },
+    { "code": "scope-denied", "origin": "hcp", "message": "The request is not authorized." },
+    { "code": "idempotency-conflict", "origin": "hcp", "message": "The idempotency key was used with different content." },
+    { "code": "version-conflict", "origin": "hcp", "message": "The entry is not at the expected version." },
+    { "code": "credential-invalid", "origin": "hcp", "message": "A credential in the entry did not verify." },
+    { "code": "subject-unavailable", "origin": "hcp", "message": "The person's context is not available now." },
+    { "code": "rate-limited", "origin": "hcp", "message": "Too many requests." },
+    { "code": "unsupported-version", "origin": "hcp", "message": "The provider does not support this version." },
+    { "code": "not-supported", "origin": "kit", "message": "This is not supported by this client." },
+    { "code": "unreachable", "origin": "kit", "message": "The provider could not be reached." },
+    { "code": "declined", "origin": "kit", "message": "The person declined the request." },
+    { "code": "expired", "origin": "kit", "message": "The grant or the request has expired." },
+    { "code": "revoked", "origin": "kit", "message": "The grant was revoked." },
+    { "code": "not-connected", "origin": "kit", "message": "There is no usable connection." }
+  ],
+  "reasons": ["pending", "unconfirmed", "denied", "relinquished", "unknown-connection"]
+}

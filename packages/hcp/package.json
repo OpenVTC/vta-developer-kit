@@ -1,0 +1,36 @@
+{
+  "name": "@vta-developer-kit/hcp",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The real TypeScript HCP client: the kit's interface over Trust Tasks on TSP and DIDComm, the connect scan, and a sealed grant store.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "dist/src/index.js",
+  "types": "dist/src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "default": "./dist/src/index.js"
+    },
+    "./testing": {
+      "types": "./dist/src/testing/index.d.ts",
+      "default": "./dist/src/testing/index.js"
+    }
+  },
+  "scripts": {
+    "build": "npm run build --workspace @vta-developer-kit/interface && tsc -p tsconfig.json",
+    "typecheck": "npm run build --workspace @vta-developer-kit/interface && tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test dist/test/*.test.js"
+  },
+  "dependencies": {
+    "@vta-developer-kit/interface": "*",
+    "@openvtc/trust-tasks": "0.32.2",
+    "@openvtc/trust-tasks-proof": "0.2.11",
+    "@openvtc/trust-tasks-tsp": "0.3.3",
+    "@openvtc/vti-didcomm-js": "0.18.0",
+    "@noble/curves": "^2.5.0",
+    "@noble/hashes": "^2.0.0",
+    "ajv": "^8.17.1",
+    "ajv-formats": "^3.0.1"
+  }
+}
