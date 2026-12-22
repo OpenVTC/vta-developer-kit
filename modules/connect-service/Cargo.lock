@@ -45,7 +45,7 @@ version = "0.9.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fc0fc36d7440d015b45468ba08a21e80e056ebbd014c611c6298bb7503e04bd1"
 dependencies = [
- "cipher 0.5.2",
+ "cipher 0.5.3",
  "cpubits",
  "cpufeatures 0.3.2",
 ]
@@ -58,7 +58,7 @@ checksum = "7f2b8006a0c83f52b62ba44a97b58bf76fe2f70a329e588f67f89691d93d498f"
 dependencies = [
  "aead 0.6.1",
  "aes 0.9.4",
- "cipher 0.5.2",
+ "cipher 0.5.3",
  "ctr",
  "ctutils",
  "ghash",
@@ -76,9 +76,9 @@ dependencies = [
 
 [[package]]
 name = "affinidi-crypto"
-version = "0.5.6"
+version = "0.5.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f29e103b19b4aaa141276e45bdf826b4d4de147d28f499a18c506bd0f03782a3"
+checksum = "23d5222be7fd317da805f4c08dfecaccd7ab4e87ed40e4e520fa317b4ca01e6a"
 dependencies = [
  "aes 0.9.4",
  "aes-gcm",
@@ -154,9 +154,9 @@ dependencies = [
 
 [[package]]
 name = "affinidi-did-common"
-version = "0.6.7"
+version = "0.6.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b0937a2bf0d74e979c8ad57a7d6dd3b32a7a15e39d6e0489b215bade53ce9003"
+checksum = "b3d339d9033137ea237923fe9f244dcc66e7428539c9472fa59e73a5ad1fa7ac"
 dependencies = [
  "affinidi-crypto",
  "affinidi-encoding",
@@ -171,14 +171,15 @@ dependencies = [
 
 [[package]]
 name = "affinidi-did-resolver-cache-sdk"
-version = "0.11.4"
+version = "0.11.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8f281113a5c2ea92b5a4092670b67922b9b1b463f77e011b84fb198faff6fe8d"
+checksum = "db9c52c0869ec416b3a777e3e5ae98ba573ea56e0bd9a9d0f756e15ee496f4dd"
 dependencies = [
  "affinidi-did-common",
  "affinidi-did-resolver-traits",
  "affinidi-did-web",
  "affinidi-did-webs",
+ "affinidi-encoding",
  "affinidi-task-utils",
  "ahash",
  "base64",
@@ -340,9 +341,9 @@ dependencies = [
 
 [[package]]
 name = "affinidi-messaging-didcomm"
-version = "0.17.3"
+version = "0.17.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "446924436685ea0f1871e6ab5f14c0a69951e1fabe02ecd2819f5aa90f9210eb"
+checksum = "6ac928980a4ba50488f7a1cb27e795bae8c2359639290b46c7321d0509692f08"
 dependencies = [
  "affinidi-crypto",
  "base64ct",
@@ -372,9 +373,9 @@ dependencies = [
 
 [[package]]
 name = "affinidi-messaging-sdk"
-version = "0.57.0"
+version = "0.59.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2e5318ddb58522fedb43e682fbabddc4bbcfa094b0d10b606568aa0855316e7a"
+checksum = "446b47795dcedbaeadce0c90acbf8655ee414cb3bccab835cfd371e0341e6c28"
 dependencies = [
  "affinidi-crypto",
  "affinidi-did-authentication",
@@ -408,8 +409,9 @@ dependencies = [
  "tracing",
  "trust-tasks-build",
  "trust-tasks-proof",
- "trust-tasks-rs",
+ "trust-tasks-rs 0.48.2",
  "uuid",
+ "zeroize",
 ]
 
 [[package]]
@@ -483,9 +485,9 @@ dependencies = [
 
 [[package]]
 name = "affinidi-secrets-resolver"
-version = "0.7.5"
+version = "0.7.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5cd1efa68587d18e5a63722b0787249e20923ea97f47bc9212bf15e23197559a"
+checksum = "40b3225f36afa1d5cbebcf5fe8993048d461c9695a98e0e4d89eb757698c02f0"
 dependencies = [
  "affinidi-crypto",
  "affinidi-encoding",
@@ -535,9 +537,9 @@ dependencies = [
 
 [[package]]
 name = "affinidi-tdk"
-version = "0.59.0"
+version = "0.61.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5a30b0c70c2c5dd7db4e139eb1591a5121eaa25b665265a0ac4caa5e31b3ad34"
+checksum = "7a7990e855d905d781c18b104b3f4deb84d05f79be9a0a2a3ed6ba989cd93ff4"
 dependencies = [
  "affinidi-crypto",
  "affinidi-data-integrity",
@@ -601,9 +603,9 @@ dependencies = [
 
 [[package]]
 name = "affinidi-tsp"
-version = "0.7.5"
+version = "0.7.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d6a23df2abe2920a9e2f76ccb70b78d3d1840a9fe75864ef622e7af27fb8417d"
+checksum = "664c15a268b1ec3ecbbc5a5fd05ffeb076e37acde499294ee903279c68341bf5"
 dependencies = [
  "affinidi-did-common",
  "affinidi-did-resolver-cache-sdk",
@@ -614,6 +616,8 @@ dependencies = [
  "ed25519-dalek",
  "hex",
  "hkdf 0.13.0",
+ "hpke",
+ "ml-dsa",
  "rand 0.10.5",
  "salsa20 0.11.0",
  "serde",
@@ -1046,7 +1050,7 @@ version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ce2dc9ee5f88d11e0beb842c88b33c8a5cf0d1329c4b19494af42b07dbfe8896"
 dependencies = [
- "cipher 0.5.2",
+ "cipher 0.5.3",
 ]
 
 [[package]]
@@ -1080,7 +1084,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "65c35e4b699c7e15ccbe7ee35c005e4fc0a278d22238a2857e6ce2dadeda1b06"
 dependencies = [
  "cfg-if",
- "cipher 0.5.2",
+ "cipher 0.5.3",
  "cpufeatures 0.3.2",
  "rand_core 0.10.1",
  "zeroize",
@@ -1094,7 +1098,7 @@ checksum = "9b89e1c441e926b9c82a8d023f6e1b7ae0adcfaa7d621814e4d60789bac751cb"
 dependencies = [
  "aead 0.6.1",
  "chacha20",
- "cipher 0.5.2",
+ "cipher 0.5.3",
  "poly1305 0.9.1",
  "zeroize",
 ]
@@ -1151,9 +1155,9 @@ dependencies = [
 
 [[package]]
 name = "cipher"
-version = "0.5.2"
+version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e8cf2a2c93cd704877c0858356ed03480ff301ee950b43f1cbe4573b088bfa6c"
+checksum = "45b4c992923b8e9b6bbf40cbc26a6e531c07c128d8baf2ec9ff67fddbfaf88b5"
 dependencies = [
  "block-buffer 0.12.3",
  "crypto-common 0.2.2",
@@ -1385,7 +1389,7 @@ version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "baaca1c4b237092596f64d571e9db6ce4109c4ef9742e27590f1709594461f21"
 dependencies = [
- "cipher 0.5.2",
+ "cipher 0.5.3",
 ]
 
 [[package]]
@@ -2128,11 +2132,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3b4701beb608543585b5bfe6bb8e8b3cad9ed9164146917f438d40bd02878b38"
 dependencies = [
  "aead 0.6.1",
+ "aes-gcm",
  "chacha20poly1305",
  "curve25519-dalek",
  "hkdf 0.13.0",
  "hybrid-array",
  "ml-kem",
+ "p256",
+ "p384",
+ "p521",
  "rand_core 0.10.1",
  "sha2 0.11.3",
  "sha3",
@@ -3653,15 +3661,15 @@ dependencies = [
 
 [[package]]
 name = "rustix"
-version = "1.1.6"
+version = "1.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e5e76742e5294153d4dde1207dbec5bdd81eef6fabdc0d2118babadabfd858aa"
+checksum = "78fc28619c8989d5a51b5e9d2aa50debdfbb0ede0659b117f31a1bf800072f51"
 dependencies = [
  "bitflags",
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -3774,7 +3782,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2f874456e72520ff1375a06c588eaf074b0f01f9e9e1aada45bd9b7954a6e42c"
 dependencies = [
  "cfg-if",
- "cipher 0.5.2",
+ "cipher 0.5.3",
 ]
 
 [[package]]
@@ -4637,9 +4645,9 @@ dependencies = [
 
 [[package]]
 name = "trust-tasks-build"
-version = "0.4.2"
+version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8639bba3e345e2311a8affc864c9338c8c4b91d578c8d08b26276081d9f4d6ba"
+checksum = "6cee17c4ac9c760c984b755f0a274f2226cdfa489b721aa3f8f018d5d35ec832"
 dependencies = [
  "anyhow",
  "heck",
@@ -4657,9 +4665,9 @@ dependencies = [
 
 [[package]]
 name = "trust-tasks-proof"
-version = "0.49.0"
+version = "0.50.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dcc7c4d20a4ed23cfeb9fa75f8bb7f3e5f4a948e070a5a6846df0d637363695b"
+checksum = "80d79b60fbc6551d2674d7778103e7d2104fb1786e425bda585f87d85f621dbf"
 dependencies = [
  "affinidi-crypto",
  "affinidi-data-integrity",
@@ -4672,7 +4680,7 @@ dependencies = [
  "serde_json",
  "thiserror",
  "tokio",
- "trust-tasks-rs",
+ "trust-tasks-rs 0.48.2",
 ]
 
 [[package]]
@@ -4692,16 +4700,31 @@ dependencies = [
 ]
 
 [[package]]
-name = "trust-tasks-tsp"
-version = "0.49.0"
+name = "trust-tasks-rs"
+version = "0.48.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ef5bfb3c44b312ab60f66431032c76692f1a2d597d006a35f483cd1aba952e85"
+checksum = "efbc8bcad14326792c6a04df284113bf27229072869adc66db33e22b702e2eb1"
+dependencies = [
+ "affinidi-time",
+ "async-trait",
+ "jsonschema",
+ "regress 0.12.0",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
+name = "trust-tasks-tsp"
+version = "0.50.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "048e3d54221603bdc2c774b6d59ba4cb59dcd9f038d7fcf394fde18434adaab8"
 dependencies = [
  "affinidi-tsp",
  "serde",
  "serde_json",
  "thiserror",
- "trust-tasks-rs",
+ "trust-tasks-rs 0.48.2",
 ]
 
 [[package]]
@@ -4913,8 +4936,8 @@ checksum = "5c3082ca00d5a5ef149bb8b555a72ae84c9c59f7250f013ac822ac2e49b19c64"
 
 [[package]]
 name = "vta-hcp-client"
-version = "0.9.0"
-source = "git+https://github.com/bmiller59/verifiable-trust-infrastructure?rev=b0cc452d1#b0cc452d130bb63f99e330fec5b53bc830f39a84"
+version = "0.12.0"
+source = "git+https://github.com/bmiller59/verifiable-trust-infrastructure?rev=d2e706dfa34a2bb983a62244df9173d60d0c5eba#d2e706dfa34a2bb983a62244df9173d60d0c5eba"
 dependencies = [
  "affinidi-did-resolver-cache-sdk",
  "affinidi-time",
@@ -4926,7 +4949,7 @@ dependencies = [
  "thiserror",
  "tokio",
  "tracing",
- "trust-tasks-rs",
+ "trust-tasks-rs 0.48.2",
  "url",
  "uuid",
  "vta-sdk",
@@ -4948,7 +4971,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
- "trust-tasks-rs",
+ "trust-tasks-rs 0.47.0",
  "uuid",
  "vta-hcp-client",
  "vta-kit-interface",
@@ -4965,8 +4988,8 @@ dependencies = [
 
 [[package]]
 name = "vta-sdk"
-version = "0.114.0"
-source = "git+https://github.com/bmiller59/verifiable-trust-infrastructure?rev=b0cc452d1#b0cc452d130bb63f99e330fec5b53bc830f39a84"
+version = "0.117.0"
+source = "git+https://github.com/bmiller59/verifiable-trust-infrastructure?rev=d2e706dfa34a2bb983a62244df9173d60d0c5eba#d2e706dfa34a2bb983a62244df9173d60d0c5eba"
 dependencies = [
  "aes-gcm",
  "affinidi-crypto",
@@ -4999,19 +5022,20 @@ dependencies = [
  "thiserror",
  "tokio",
  "tracing",
- "trust-tasks-rs",
+ "trust-tasks-rs 0.48.2",
  "trust-tasks-tsp",
  "url",
  "uuid",
  "vta-signing",
  "vti-specs",
+ "vti-specs-rooms",
  "zeroize",
 ]
 
 [[package]]
 name = "vta-signing"
 version = "0.4.0"
-source = "git+https://github.com/bmiller59/verifiable-trust-infrastructure?rev=b0cc452d1#b0cc452d130bb63f99e330fec5b53bc830f39a84"
+source = "git+https://github.com/bmiller59/verifiable-trust-infrastructure?rev=d2e706dfa34a2bb983a62244df9173d60d0c5eba#d2e706dfa34a2bb983a62244df9173d60d0c5eba"
 dependencies = [
  "base64",
  "ed25519-dalek",
@@ -5026,10 +5050,10 @@ dependencies = [
 
 [[package]]
 name = "vti-specs"
-version = "0.33.0"
-source = "git+https://github.com/bmiller59/verifiable-trust-infrastructure?rev=b0cc452d1#b0cc452d130bb63f99e330fec5b53bc830f39a84"
+version = "0.36.0"
+source = "git+https://github.com/bmiller59/verifiable-trust-infrastructure?rev=d2e706dfa34a2bb983a62244df9173d60d0c5eba#d2e706dfa34a2bb983a62244df9173d60d0c5eba"
 dependencies = [
- "trust-tasks-rs",
+ "trust-tasks-rs 0.48.2",
  "vti-specs-core",
  "vti-specs-hcp",
  "vti-specs-rooms",
@@ -5040,56 +5064,56 @@ dependencies = [
 
 [[package]]
 name = "vti-specs-core"
-version = "0.15.0"
-source = "git+https://github.com/bmiller59/verifiable-trust-infrastructure?rev=b0cc452d1#b0cc452d130bb63f99e330fec5b53bc830f39a84"
+version = "0.17.0"
+source = "git+https://github.com/bmiller59/verifiable-trust-infrastructure?rev=d2e706dfa34a2bb983a62244df9173d60d0c5eba#d2e706dfa34a2bb983a62244df9173d60d0c5eba"
 dependencies = [
  "trust-tasks-build",
- "trust-tasks-rs",
+ "trust-tasks-rs 0.48.2",
 ]
 
 [[package]]
 name = "vti-specs-hcp"
-version = "0.7.0"
-source = "git+https://github.com/bmiller59/verifiable-trust-infrastructure?rev=b0cc452d1#b0cc452d130bb63f99e330fec5b53bc830f39a84"
+version = "0.8.0"
+source = "git+https://github.com/bmiller59/verifiable-trust-infrastructure?rev=d2e706dfa34a2bb983a62244df9173d60d0c5eba#d2e706dfa34a2bb983a62244df9173d60d0c5eba"
 dependencies = [
  "trust-tasks-build",
- "trust-tasks-rs",
+ "trust-tasks-rs 0.48.2",
 ]
 
 [[package]]
 name = "vti-specs-rooms"
-version = "0.16.0"
-source = "git+https://github.com/bmiller59/verifiable-trust-infrastructure?rev=b0cc452d1#b0cc452d130bb63f99e330fec5b53bc830f39a84"
+version = "0.17.1"
+source = "git+https://github.com/bmiller59/verifiable-trust-infrastructure?rev=d2e706dfa34a2bb983a62244df9173d60d0c5eba#d2e706dfa34a2bb983a62244df9173d60d0c5eba"
 dependencies = [
  "trust-tasks-build",
- "trust-tasks-rs",
+ "trust-tasks-rs 0.48.2",
 ]
 
 [[package]]
 name = "vti-specs-vta"
-version = "0.24.0"
-source = "git+https://github.com/bmiller59/verifiable-trust-infrastructure?rev=b0cc452d1#b0cc452d130bb63f99e330fec5b53bc830f39a84"
+version = "0.26.0"
+source = "git+https://github.com/bmiller59/verifiable-trust-infrastructure?rev=d2e706dfa34a2bb983a62244df9173d60d0c5eba#d2e706dfa34a2bb983a62244df9173d60d0c5eba"
 dependencies = [
  "trust-tasks-build",
- "trust-tasks-rs",
+ "trust-tasks-rs 0.48.2",
 ]
 
 [[package]]
 name = "vti-specs-vtc"
-version = "0.16.0"
-source = "git+https://github.com/bmiller59/verifiable-trust-infrastructure?rev=b0cc452d1#b0cc452d130bb63f99e330fec5b53bc830f39a84"
+version = "0.18.0"
+source = "git+https://github.com/bmiller59/verifiable-trust-infrastructure?rev=d2e706dfa34a2bb983a62244df9173d60d0c5eba#d2e706dfa34a2bb983a62244df9173d60d0c5eba"
 dependencies = [
  "trust-tasks-build",
- "trust-tasks-rs",
+ "trust-tasks-rs 0.48.2",
 ]
 
 [[package]]
 name = "vti-specs-vtn"
-version = "0.7.0"
-source = "git+https://github.com/bmiller59/verifiable-trust-infrastructure?rev=b0cc452d1#b0cc452d130bb63f99e330fec5b53bc830f39a84"
+version = "0.8.0"
+source = "git+https://github.com/bmiller59/verifiable-trust-infrastructure?rev=d2e706dfa34a2bb983a62244df9173d60d0c5eba#d2e706dfa34a2bb983a62244df9173d60d0c5eba"
 dependencies = [
  "trust-tasks-build",
- "trust-tasks-rs",
+ "trust-tasks-rs 0.48.2",
 ]
 
 [[package]]
