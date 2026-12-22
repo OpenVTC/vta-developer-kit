@@ -279,6 +279,6 @@ async fn no_signer_acts_for_an_approver_on_this_service() {
     use vti_oob_server::OobHost as _;
     let rig = rig(None).await;
     for signer in [ALICE, &did_key(40), &did_key(41)] {
-        assert_eq!(rig.host.acts_for_approver(signer).await.unwrap(), false, "{signer}");
+        assert!(!rig.host.acts_for_approver(signer).await.unwrap(), "{signer}");
     }
 }
