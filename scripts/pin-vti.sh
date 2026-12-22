@@ -7,6 +7,7 @@
 #   scripts/pin-vti.sh --check                                                 list what is path and what is git
 #
 # After a rewrite run `cargo update` (and commit the lock files) in each of crates/vta-kit-signin and modules/connect-service.
+# It rewrites both the path form and an existing git form, so it also moves a pin that is already committed.
 # Revisions must be full or abbreviated commit SHAs, not branch names: a moving branch defeats the pin.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -35,9 +36,11 @@ done
 [[ "$url" =~ ^(https://|ssh://|git@|file://) ]] || { echo "url must be https://, ssh://, git@ or file://: $url" >&2; exit 2; }
 sed -i -E \
   -e "s#path = \"\.\./\.\./\.vti/oob/[a-z-]+\"#git = \"$url\", rev = \"$oob\"#" \
+  -e "s#git = \"[^\"]*\", rev = \"[0-9a-f]+\"#git = \"$url\", rev = \"$oob\"#" \
   crates/vta-kit-signin/Cargo.toml
 sed -i -E \
   -e "s#path = \"\.\./\.\./\.vti/connect/[a-z-]+\"#git = \"$url\", rev = \"$connect\"#" \
+  -e "s#git = \"[^\"]*\", rev = \"[0-9a-f]+\"#git = \"$url\", rev = \"$connect\"#" \
   modules/connect-service/Cargo.toml
 if grep -n '\.vti/' "${files[@]}"; then echo "some path dependencies were not rewritten" >&2; exit 1; fi
 echo "pinned to $url (oob $oob, connect $connect); now run cargo update in each of the two crates"

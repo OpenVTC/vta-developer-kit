@@ -29,17 +29,18 @@ them is **not yet known** and is the first thing to check once they are pushed.
 The sign-in crate needs one pin that has both the cookie change and the `vta-sdk` features it names; the connect service
 needs one pin that has `vta-hcp-client`. They may be the same commit once the branches are merged.
 
-## Current state (2026-12-21)
+## Current state (2026-12-22)
 
 The branches are pushed, as draft pull requests on OpenVTC/verifiable-trust-infrastructure, from a fork:
 
 | Need | PR | Fork branch | Pinned commit |
 |---|---|---|---|
-| Cookie change and the newer `OobHost` (sign-in) | #3449 | `feat/oidc-provider` | `a49511d28` |
-| Native HCP client (connect service) | #3448 (stacked on #3418) | `feat/native-hcp-client` | `b0cc452d1` |
+| Cookie change and the newer `OobHost` (sign-in) | #3449 | `feat/oidc-provider` | `7c0794592e8c8b4acd583e89fc42cd55c46ceed3` |
+| Native HCP client (connect service) | #3448 (stacked on #3418) | `feat/native-hcp-client` | `d2e706dfa34a2bb983a62244df9173d60d0c5eba` |
 
 `crates/vta-kit-signin/Cargo.toml` and `modules/connect-service/Cargo.toml` as committed here name that fork
-(`https://github.com/bmiller59/verifiable-trust-infrastructure`) at those commits, and CI's `vti-dependent` and
+(`https://github.com/bmiller59/verifiable-trust-infrastructure`) at those commits (the earlier pins, `a49511d28` and
+`b0cc452d1`, were from before #3449 and #3448 were rebuilt; the connect-service one is no longer on the branch), and CI's `vti-dependent` and
 `connect-service` jobs pin the same through the repository variables. Both builds and tests passed against them. **These pins
 move**: when either PR is rebased they change, and when it merges the URL becomes the OpenVTC repository and the commit a
 `main` commit. Re-pin with `scripts/pin-vti.sh --url <url> --oob-rev <sha> --connect-rev <sha>`, then `cargo update` and commit
