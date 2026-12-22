@@ -19,7 +19,7 @@ def load(rel):
 
 
 def swap_vta(case, vta):
-    return json.loads(json.dumps(case).replace("did:example:vta", vta))
+    return json.loads(json.dumps(case).replace("did:web:vta.example.com", vta))
 
 
 class Cases(unittest.TestCase):

@@ -28,7 +28,7 @@ fn every_mapped_contract_case_passes_over_the_local_api() {
         let rig = Rig::new();
         let api = Api::new(&rig);
         let control = Control { api: api.clone() };
-        // The cases name the VTA `did:example:vta`; the fake VTA has its own DID, so the target is swapped in.
+        // The cases name the VTA `did:web:vta.example.com`; the fake VTA has its own DID, so the target is swapped in.
         let mapped = contract::Case {
             id: case.id.clone(),
             steps: case.steps.iter().map(|s| swap_vta(s, &rig.vta_did)).collect(),
@@ -63,7 +63,7 @@ fn every_mapped_contract_case_passes_over_the_local_api() {
 }
 
 fn swap_vta(step: &serde_json::Value, vta: &str) -> serde_json::Value {
-    serde_json::from_str(&step.to_string().replace("did:example:vta", vta)).expect("json")
+    serde_json::from_str(&step.to_string().replace("did:web:vta.example.com", vta)).expect("json")
 }
 
 #[test]

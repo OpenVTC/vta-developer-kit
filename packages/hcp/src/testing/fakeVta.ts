@@ -102,7 +102,7 @@ export class FakeVta {
     readonly clock: VirtualClock,
     opts: { did?: string; seed?: number; services?: unknown[] } = {},
   ) {
-    this.did = opts.did ?? "did:example:vta";
+    this.did = opts.did ?? "did:web:vta.example.com";
     this.signingKey = new Uint8Array(32).fill(opts.seed ?? 0x11);
     this.decryptionKey = ed25519.utils.toMontgomerySecret(this.signingKey);
     this.sigPub = ed25519.getPublicKey(this.signingKey);

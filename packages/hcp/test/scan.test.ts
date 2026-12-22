@@ -97,7 +97,7 @@ test("a signed answer starts the request on the code's thread, the person approv
 
 test("a second answer to one code changes nothing", async () => {
   const kit = createKit();
-  const other = new FakeVta(kit.clock, { did: "did:example:other", seed: 0x42 });
+  const other = new FakeVta(kit.clock, { did: "did:web:other.example.com", seed: 0x42 });
   const { scan, inbox, siteDid, id } = await begin(kit);
   inbox.deliver(signed(kit, siteDid, id));
   const pending = await scan.answered();

@@ -4,5 +4,5 @@ import { createFake } from "/kit/fake.js";
 
 export function createSetup() {
   const { client, provider } = createFake();
-  return { client, vta: "did:example:vta", phone: provider };
+  return { client, vta: "did:web:vta.example.com", phone: provider };
 }

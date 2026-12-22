@@ -34,7 +34,7 @@ test("control: the scan would catch a token, a key and a task URI", () => {
 test("a visit: connect, approve, review, confirm, use, revoke (headless, on the fake)", async () => {
   const { client, provider } = createFake();
   const seen = [];
-  const visit = createVisit({ client, vta: "did:example:vta", onChange: (s) => seen.push(s.phase) });
+  const visit = createVisit({ client, vta: "did:web:vta.example.com", onChange: (s) => seen.push(s.phase) });
   await visit.connect();
   assert.equal(visit.state.phase, "waiting");
   await visit.poll();
@@ -59,7 +59,7 @@ test("a visit: connect, approve, review, confirm, use, revoke (headless, on the 
 
 test("a visit that is declined ends with the declined code", async () => {
   const { client, provider } = createFake();
-  const visit = createVisit({ client, vta: "did:example:vta", onChange: () => {} });
+  const visit = createVisit({ client, vta: "did:web:vta.example.com", onChange: () => {} });
   await visit.connect();
   provider.decide(visit.state.connection.id, "decline");
   await visit.poll();

@@ -1,7 +1,9 @@
 /**
  * The host rules of the links specification (VTI-LNK-060), applied to the hosts a client is about to contact: the VTA's
- * DID (for `did:web` and `did:webvh`, its domain segment; for `did:scid:vh:1`, the host of its `src` parameter), and
- * every mediator and endpoint its document names. A host that breaks them is never contacted.
+ * DID (for `did:web` and `did:webs`, its domain segment; for `did:webvh`, the domain after the SCID; for `did:scid:vh:1`,
+ * the host of its `src` parameter), and every mediator and endpoint its document names. A host that breaks them is never
+ * contacted. Only the methods known to name no host (`did:key`, `did:peer`) are allowed without a host check; every
+ * other method, and every `did:scid` form other than `vh:1`, is refused.
  */
 
 /** Whether `host` meets VTI-LNK-060: a DNS name of two or more labels, no IP form, no port, no special-use name. */
@@ -33,14 +35,16 @@ function decode(text: string): string | undefined {
 }
 
 /**
- * The host a DID names, when its method names one. `undefined` for a method that names none (`did:key`, `did:peer`,
- * `did:example`); `null` when the DID names a host but the text is malformed (it is then refused).
+ * The host a DID names, when its method names one. `undefined` only for a method known to name none (`did:key`,
+ * `did:peer`); `null` when the DID names a host but the text is malformed, or its method is not known (it is then
+ * refused).
  */
 export function didHost(did: string): string | null | undefined {
   if (typeof did !== "string" || !did.startsWith("did:")) return null;
   const parts = did.split("?")[0]!.split("#")[0]!.split(":");
   const method = parts[1];
-  if (method === "web") {
+  if (method === "web" || method === "webs") {
+    // did:web:<domain>[:path...] and did:webs:<domain>[:path...]:<aid>
     const domain = decode(parts[2] ?? "");
     return domain === undefined || domain === "" ? null : domain;
   }
@@ -59,7 +63,9 @@ export function didHost(did: string): string | null | undefined {
       return null;
     }
   }
-  return undefined;
+  if (method === "key" || method === "peer") return undefined;
+  // An unknown method, or a did:scid form other than vh:1, may name a host this code cannot see: refuse it.
+  return null;
 }
 
 /** The host of an endpoint URL, or null when it is not one. A port or userinfo makes it refused by the caller. */
@@ -81,7 +87,7 @@ export class HostRuleError extends Error {
   }
 }
 
-/** Whether a DID is acceptable to contact: a method with no host passes; one with a host must meet the rules. */
+/** Whether a DID is acceptable to contact: only a method known to name no host passes; any other must name a host that meets the rules. */
 export function didMeetsHostRules(did: string): boolean {
   const host = didHost(did);
   if (host === undefined) return true;

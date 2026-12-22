@@ -231,6 +231,30 @@
      "issuer": "did:webvh:QmScid:printer.local"
     },
     {
+     "act": "fetch",
+     "vta": "x",
+     "variant": "good",
+     "issuer": "did:webs:localhost:EAid"
+    },
+    {
+     "act": "fetch",
+     "vta": "x",
+     "variant": "good",
+     "issuer": "did:webs:10.0.0.1:EAid"
+    },
+    {
+     "act": "fetch",
+     "vta": "x",
+     "variant": "good",
+     "issuer": "did:example:vta"
+    },
+    {
+     "act": "fetch",
+     "vta": "x",
+     "variant": "good",
+     "issuer": "did:scid:vh:2:abc"
+    },
+    {
      "expect": {
       "asked": 0,
       "sent": 0,

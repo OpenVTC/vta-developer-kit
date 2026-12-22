@@ -800,3 +800,13 @@ and the signed `vta-answer` (F-L9). Row 7 (Rust `hcp_e2e`) is in RESULTS.md with
 3. Scan the one-scan code (open 10b; and 10a on the Rust side), including the owner check on the phone and the camera path.
 4. The persistent-grant choice screen (the election) and that the phone's list shows the grant as persistent.
 5. Anything that needs Keyring's own signatures (the signed `vta-answer`) rather than the stand-in wallet's.
+
+## Host rules: allow only methods known to name no host
+
+**HR-1. A DID passes the host rules only if its method is known to name no host, or its host meets VTI-LNK-060.**
+`did:web`, `did:webs` and `did:webvh` name a host and are checked; `did:scid:vh:1` is checked on its `src` host;
+`did:key` and `did:peer` name none and pass. Every other method (unknown methods, `did:example`, `did:scid` forms other than
+`vh:1`) is refused, for a VTA DID and for a mediator or endpoint DID alike, because a method this code does not know may
+name a host it cannot see. Reason: a deny-list of host-naming methods lets a new one through (`did:webs:localhost:...` did).
+Fallback: if a method that names no host is needed, add it to the allow list in `packages/hcp/src/hostRules.ts` with a test.
+The contract cases and the fake VTA use `did:web:vta.example.com` for this reason (they used `did:example:vta`).

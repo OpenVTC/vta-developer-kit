@@ -123,7 +123,7 @@ const strip = (r: Doc): Doc => {
 test("a reply that is altered, from another issuer, unsigned, on another thread or off its schema is not believed", async () => {
   const mutations: Record<string, (r: Doc, vta: FakeVta) => Doc> = {
     "altered after signing": (r) => ({ ...clone(r), issuedAt: "2026-11-25T10:00:09Z" }),
-    "another issuer": (r) => ({ ...clone(r), issuer: "did:example:someone-else" }),
+    "another issuer": (r) => ({ ...clone(r), issuer: "did:web:someone-else.example.com" }),
     "no proof": (r) => {
       const c = clone(r);
       delete c.proof;
