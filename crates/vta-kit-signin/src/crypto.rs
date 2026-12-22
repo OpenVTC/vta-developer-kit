@@ -66,7 +66,7 @@ impl Crypto for VtaCrypto {
         vti_trust_task_server::verify::verify_received_proof(&self.resolver, received).await
     }
 
-    async fn verify_assertion(&self, received: &Value, type_uri: &str) -> Result<String, AppError> {
+    async fn verify_grant(&self, received: &Value, type_uri: &str) -> Result<String, AppError> {
         vti_trust_task_server::verify::verify_received_approval_proof(&self.resolver, received, type_uri).await
     }
 }

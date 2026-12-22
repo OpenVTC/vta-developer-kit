@@ -42,8 +42,10 @@ impl Crypto for TrustingCrypto {
     async fn verify_authentication(&self, received: &Value) -> Result<String, AppError> {
         signed_for(received, "authentication")
     }
-    async fn verify_assertion(&self, received: &Value, _: &str) -> Result<String, AppError> {
-        signed_for(received, "assertionMethod")
+    async fn verify_grant(&self, received: &Value, type_uri: &str) -> Result<String, AppError> {
+        // The relationship the grant's version names: `authentication` from grant/0.5, `assertionMethod` before it.
+        let purpose = if type_uri.contains("/0.5") { "authentication" } else { "assertionMethod" };
+        signed_for(received, purpose)
     }
 }
 

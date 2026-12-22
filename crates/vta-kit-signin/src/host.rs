@@ -95,8 +95,10 @@ pub trait Crypto: Send + Sync {
     async fn sign_response(&self, response: &mut Value) -> Result<(), AppError>;
     /// Verify a carried document's proof as received, made for `authentication`. Returns the proven signer DID.
     async fn verify_authentication(&self, received: &Value) -> Result<String, AppError>;
-    /// Verify a carried document's proof as received, made for `assertionMethod`. Returns the proven signer DID.
-    async fn verify_assertion(&self, received: &Value, type_uri: &str) -> Result<String, AppError>;
+    /// Verify the `grant` carried inside `respond` as received, under the relationship its version names
+    /// (`assertionMethod` for `grant/0.3` and `0.4`, `authentication` for `grant/0.5`; VTI-KEY-089) and, for an approver
+    /// that separates its keys by role, only under its `operational` method (VTI-KEY-234). Returns the proven signer DID.
+    async fn verify_grant(&self, received: &Value, type_uri: &str) -> Result<String, AppError>;
 }
 
 /// Who may sign in. Asked at the three points `vti_oob_server::Gate` names, and again at `redeem`.
@@ -243,8 +245,14 @@ impl vti_oob_server::OobHost for OobHost {
         self.inner.crypto.verify_authentication(received).await
     }
 
-    async fn verify_assertion(&self, received: &Value, type_uri: &str) -> Result<String, AppError> {
-        self.inner.crypto.verify_assertion(received, type_uri).await
+    async fn verify_grant(&self, received: &Value, type_uri: &str) -> Result<String, AppError> {
+        self.inner.crypto.verify_grant(received, type_uri).await
+    }
+
+    /// The service arms no sign-in starter, console or session key as an approver's delegate, so no signer acts for an
+    /// approver (VTI-KEY-235).
+    async fn acts_for_approver(&self, _signer: &str) -> Result<bool, AppError> {
+        Ok(false)
     }
 
     fn accepted_ids(&self) -> &dyn AcceptedIdStore {
