@@ -19,7 +19,7 @@ pinned in their `Cargo.toml` files (`docs/VTI-DEPENDENCIES.md`). That is a diffe
 on. Treat the lab versions above as the tested combination for a real stack.
 
 At level 1 and level 2 key assurance the lab passed 15 cases, failed 0 and did not run 5 on the versions above (same result
-as the first level-2 run on mediator 0.57.0). The one exception is the F-L2-8 item below.
+as the first level-2 run on mediator 0.57.0).
 
 ## Mediator version
 
@@ -49,12 +49,13 @@ Do not use VTC admission over HTTPS for a real community until
 [OpenVTC/verifiable-trust-infrastructure#3488](https://github.com/OpenVTC/verifiable-trust-infrastructure/pull/3488) lands.
 Until then the client does not check the proof on an HTTPS reply from the community.
 
-## F-L2-8: TSP timeout after the VTA's own DID is raised to level 2
+## Choosing a key from a level-2 document
 
-In the lab, after the VTA's own DID is raised to level 2 (with or without `posture hybrid`), the kit's TSP leg to a did:peer
-site times out ("mediator-transport: timeout waiting for response"), so the cases 2c-tsp and Q1 to Q3 fail. DIDComm, REST
-and `pnm` over TSP and DIDComm, and VTA to VTC over TSP, all work after the raise. The cause was not found. It may be in the
-kit or in the VTA. Do not raise the VTA's own DID to level 2 on a stack where the kit's TSP connect matters until this is understood.
+A level-2 VTA document has two ed25519 keys: an attestation key (`assertionMethod` only) and an operational key
+(`authentication`). Code that picks "the first ed25519 key" gets the attestation key and will reject the VTA's TSP frames.
+The lab's stand-in site did exactly that (it was the cause of what the lab notes call F-L2-8, a TSP timeout after the raise
+to level 2, now fixed in the lab). If you write your own client, choose the key by verification relationship:
+`authentication` for signing and checking, `keyAgreement` for key agreement.
 
 ## Never run
 
