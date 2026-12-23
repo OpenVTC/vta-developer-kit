@@ -31,7 +31,7 @@ as the first level-2 run on mediator 0.57.0). The one exception is the F-L2-8 it
 ## Sign-in (OIDC provider in VTI, `vti-oidc-provider`)
 
 - **No logout endpoint.** The provider has no `end_session_endpoint`. RP-initiated logout (OIDC RP-Initiated Logout 1.0) is a
-  follow-up. Back-channel logout exists. (The kit's own sign-in door has its own `POST /signin/logout`; that ends the
+  follow-up. Back-channel logout is configurable on a client, but we have not exercised it. (The kit's own sign-in door has its own `POST /signin/logout`; that ends the
   kit's session, not a provider session.)
 - **Two tabs clash on the confirmation page.** If you start a sign-in in two tabs of one browser and approve both, the
   first approval can show a message that blames the wallet, and the other tab shows "not started in this browser, or it was
@@ -41,7 +41,7 @@ as the first level-2 run on mediator 0.57.0). The one exception is the F-L2-8 it
   drops the cookie first and you see "not started in this browser" instead of "expired". The unit test passes only because it
   sends the cookie by hand. The server still checks the request's own expiry, so this is a wrong message, not a security gap.
 - **Level 2 is compatibility, not post-quantum signing.** ID tokens are signed ES256 (default) or EdDSA. There are no
-  ML-DSA tokens. ML-DSA-44 proof-set verification is in VTI's `vtc-client`, not in this kit.
+  ML-DSA tokens. ML-DSA-44 proof-set verification belongs in VTI's `vtc-client` (OpenVTC/verifiable-trust-infrastructure#3488, in review), not in this kit.
 
 ## VTC admission over HTTPS
 
