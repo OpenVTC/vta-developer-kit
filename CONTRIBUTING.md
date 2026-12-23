@@ -41,9 +41,9 @@ defer what code could settle.
 - Tests first for bug fixes. A control test shows a check can fail (see the no-token and demo-source checks).
 - `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`,
   `npm test`. `scripts/test-native.sh --delete-modules` is what CI runs.
-- `crates/vta-kit-signin` is outside the root workspace (it builds on a local VTI checkout, `docs/assumptions.md` S7-1/S7-2): run
+- `crates/vta-kit-signin` is outside the root workspace (it builds on a pinned VTI commit, `docs/VTI-DEPENDENCIES.md`): run
   `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` in its directory, and
-  `node --test web/signin.test.js`. CI does not run it until the VTI dependency is a published one.
+  `node --test web/signin.test.js`. CI runs it through the repository variables of `docs/VTI-DEPENDENCIES.md`.
 - `packages/signin/web/` is a copy of `crates/vta-kit-signin/web/`: change the crate's file, copy it, and `npm test` in the package
   fails until they match. Sign-in flow cases go once in `spec/signin/cases.json` (a Node test fails if a Rust flow test has no case).
 

@@ -68,5 +68,5 @@ VTA_KIT_BIN_DIR=$CARGO_TARGET_DIR/debug python3 -m unittest discover -s ../../ex
 
 ## Dependency on the VTI tree
 
-`Cargo.toml` takes `vta-hcp-client` by path from a detached worktree of VTI commit `630059969` (`feat/hcp-14`, persistent
-grants), `.../verifiable-trust-infrastructure-worktrees/kit-connect`. See `docs/assumptions.md`, step 13.
+`Cargo.toml` takes `vta-hcp-client` as a git dependency on the VTI repository at a pinned commit on its `main`
+(`docs/VTI-DEPENDENCIES.md`). See `docs/assumptions.md`, step 13.
