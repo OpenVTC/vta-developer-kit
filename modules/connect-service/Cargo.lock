@@ -154,15 +154,16 @@ dependencies = [
 
 [[package]]
 name = "affinidi-did-common"
-version = "0.6.9"
+version = "0.6.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b3d339d9033137ea237923fe9f244dcc66e7428539c9472fa59e73a5ad1fa7ac"
+checksum = "fa7bb0b6ffe89bbeed45778a61b26361b17628029af32f214c0b696fb120257a"
 dependencies = [
  "affinidi-crypto",
  "affinidi-encoding",
  "base64",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
  "thiserror",
  "url",
  "x25519-dalek",
@@ -171,9 +172,9 @@ dependencies = [
 
 [[package]]
 name = "affinidi-did-resolver-cache-sdk"
-version = "0.11.5"
+version = "0.11.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "db9c52c0869ec416b3a777e3e5ae98ba573ea56e0bd9a9d0f756e15ee496f4dd"
+checksum = "7c3bf8b5d84606b19f90961f97cca4b475f0eadcb3732d0803a56328804ae743"
 dependencies = [
  "affinidi-did-common",
  "affinidi-did-resolver-traits",
@@ -307,9 +308,9 @@ dependencies = [
 
 [[package]]
 name = "affinidi-messaging-core"
-version = "0.1.15"
+version = "0.1.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a91180405cfc057e8dd00a5f1dd0601fe2321a9cd41b710fd5a1b56c769c2f26"
+checksum = "7f6d6fdb96f6ab5867c7b9b34a316d9e02f26fe29c105699c5247e679aa06166"
 dependencies = [
  "async-trait",
  "futures-util",
@@ -373,9 +374,9 @@ dependencies = [
 
 [[package]]
 name = "affinidi-messaging-sdk"
-version = "0.59.2"
+version = "0.59.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "446b47795dcedbaeadce0c90acbf8655ee414cb3bccab835cfd371e0341e6c28"
+checksum = "34c4a895e3591ce89f74b554723630dc87847c29767d0593df194488bf570447"
 dependencies = [
  "affinidi-crypto",
  "affinidi-did-authentication",
@@ -603,9 +604,9 @@ dependencies = [
 
 [[package]]
 name = "affinidi-tsp"
-version = "0.7.6"
+version = "0.7.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "664c15a268b1ec3ecbbc5a5fd05ffeb076e37acde499294ee903279c68341bf5"
+checksum = "7b4865f3fdbee18f343e34407e0057ee88fda459d57a8f15b9d38051b86e204b"
 dependencies = [
  "affinidi-did-common",
  "affinidi-did-resolver-cache-sdk",
@@ -4077,18 +4078,18 @@ dependencies = [
 
 [[package]]
 name = "thiserror"
-version = "2.0.21"
+version = "2.0.24"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "09e52cb86a36cede5cb101bf8908837b3e4c6e5e59fe7fd85c23fb56200d189e"
+checksum = "c21300cb2a837045128c2d4c73955e9e85128ad08d789c1b41c24ee1b116d8d6"
 dependencies = [
  "thiserror-impl",
 ]
 
 [[package]]
 name = "thiserror-impl"
-version = "2.0.21"
+version = "2.0.24"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fe5197923287db20a58125f0bc85c062f7f2c892de97b18c356f9efb14b28524"
+checksum = "a34eeede7ab47a68da2c8682932c532f95f05d48040854615b1abea0beb3f2a1"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -4418,9 +4419,9 @@ dependencies = [
 
 [[package]]
 name = "trust-tasks-rs"
-version = "0.48.2"
+version = "0.48.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "efbc8bcad14326792c6a04df284113bf27229072869adc66db33e22b702e2eb1"
+checksum = "5e4945becfe5f9b497fe141dca0cf1ce0950b301d488681587b9f339dd1e3dd3"
 dependencies = [
  "affinidi-time",
  "async-trait",
@@ -4612,15 +4613,25 @@ checksum = "3a3b425286980a367278453f3b6d28cdcb134b574e5a35824a6ff5eebad50bb6"
 
 [[package]]
 name = "uuid"
-version = "1.29.3"
+version = "1.30.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3c14b15dffa2f4bd712103e857140aa04a4f2ff6e955c77d7eb8e53ee02a3b64"
+checksum = "22fba122fa19a06b197404c06a270ca3f71336b6be37e3caacbb1f8060bd844b"
 dependencies = [
  "getrandom 0.4.4",
  "js-sys",
  "rand 0.10.5",
  "serde_core",
+ "uuid-rng-internal",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "uuid-rng-internal"
+version = "1.30.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d90d96a7f8195eef73b28dbfe2934da0b4c8b605407bf8c6abd58d7e00ed68cb"
+dependencies = [
+ "rand 0.10.5",
 ]
 
 [[package]]
@@ -4653,8 +4664,8 @@ checksum = "5c3082ca00d5a5ef149bb8b555a72ae84c9c59f7250f013ac822ac2e49b19c64"
 
 [[package]]
 name = "vta-hcp-client"
-version = "0.12.0"
-source = "git+https://github.com/bmiller59/verifiable-trust-infrastructure?rev=d2e706dfa34a2bb983a62244df9173d60d0c5eba#d2e706dfa34a2bb983a62244df9173d60d0c5eba"
+version = "0.13.0"
+source = "git+https://github.com/OpenVTC/verifiable-trust-infrastructure?rev=30c92508b3189d0087cbfef9625d80bfd0169e59#30c92508b3189d0087cbfef9625d80bfd0169e59"
 dependencies = [
  "affinidi-did-resolver-cache-sdk",
  "affinidi-time",
@@ -4705,8 +4716,8 @@ dependencies = [
 
 [[package]]
 name = "vta-sdk"
-version = "0.117.0"
-source = "git+https://github.com/bmiller59/verifiable-trust-infrastructure?rev=d2e706dfa34a2bb983a62244df9173d60d0c5eba#d2e706dfa34a2bb983a62244df9173d60d0c5eba"
+version = "0.118.0"
+source = "git+https://github.com/OpenVTC/verifiable-trust-infrastructure?rev=30c92508b3189d0087cbfef9625d80bfd0169e59#30c92508b3189d0087cbfef9625d80bfd0169e59"
 dependencies = [
  "aes-gcm",
  "affinidi-crypto",
@@ -4752,7 +4763,7 @@ dependencies = [
 [[package]]
 name = "vta-signing"
 version = "0.4.0"
-source = "git+https://github.com/bmiller59/verifiable-trust-infrastructure?rev=d2e706dfa34a2bb983a62244df9173d60d0c5eba#d2e706dfa34a2bb983a62244df9173d60d0c5eba"
+source = "git+https://github.com/OpenVTC/verifiable-trust-infrastructure?rev=30c92508b3189d0087cbfef9625d80bfd0169e59#30c92508b3189d0087cbfef9625d80bfd0169e59"
 dependencies = [
  "base64",
  "ed25519-dalek",
@@ -4767,8 +4778,8 @@ dependencies = [
 
 [[package]]
 name = "vti-specs"
-version = "0.36.0"
-source = "git+https://github.com/bmiller59/verifiable-trust-infrastructure?rev=d2e706dfa34a2bb983a62244df9173d60d0c5eba#d2e706dfa34a2bb983a62244df9173d60d0c5eba"
+version = "0.37.0"
+source = "git+https://github.com/OpenVTC/verifiable-trust-infrastructure?rev=30c92508b3189d0087cbfef9625d80bfd0169e59#30c92508b3189d0087cbfef9625d80bfd0169e59"
 dependencies = [
  "trust-tasks-rs",
  "vti-specs-core",
@@ -4781,8 +4792,8 @@ dependencies = [
 
 [[package]]
 name = "vti-specs-core"
-version = "0.17.0"
-source = "git+https://github.com/bmiller59/verifiable-trust-infrastructure?rev=d2e706dfa34a2bb983a62244df9173d60d0c5eba#d2e706dfa34a2bb983a62244df9173d60d0c5eba"
+version = "0.18.0"
+source = "git+https://github.com/OpenVTC/verifiable-trust-infrastructure?rev=30c92508b3189d0087cbfef9625d80bfd0169e59#30c92508b3189d0087cbfef9625d80bfd0169e59"
 dependencies = [
  "trust-tasks-build",
  "trust-tasks-rs",
@@ -4791,7 +4802,7 @@ dependencies = [
 [[package]]
 name = "vti-specs-hcp"
 version = "0.8.0"
-source = "git+https://github.com/bmiller59/verifiable-trust-infrastructure?rev=d2e706dfa34a2bb983a62244df9173d60d0c5eba#d2e706dfa34a2bb983a62244df9173d60d0c5eba"
+source = "git+https://github.com/OpenVTC/verifiable-trust-infrastructure?rev=30c92508b3189d0087cbfef9625d80bfd0169e59#30c92508b3189d0087cbfef9625d80bfd0169e59"
 dependencies = [
  "trust-tasks-build",
  "trust-tasks-rs",
@@ -4800,7 +4811,7 @@ dependencies = [
 [[package]]
 name = "vti-specs-rooms"
 version = "0.17.1"
-source = "git+https://github.com/bmiller59/verifiable-trust-infrastructure?rev=d2e706dfa34a2bb983a62244df9173d60d0c5eba#d2e706dfa34a2bb983a62244df9173d60d0c5eba"
+source = "git+https://github.com/OpenVTC/verifiable-trust-infrastructure?rev=30c92508b3189d0087cbfef9625d80bfd0169e59#30c92508b3189d0087cbfef9625d80bfd0169e59"
 dependencies = [
  "trust-tasks-build",
  "trust-tasks-rs",
@@ -4809,7 +4820,7 @@ dependencies = [
 [[package]]
 name = "vti-specs-vta"
 version = "0.26.0"
-source = "git+https://github.com/bmiller59/verifiable-trust-infrastructure?rev=d2e706dfa34a2bb983a62244df9173d60d0c5eba#d2e706dfa34a2bb983a62244df9173d60d0c5eba"
+source = "git+https://github.com/OpenVTC/verifiable-trust-infrastructure?rev=30c92508b3189d0087cbfef9625d80bfd0169e59#30c92508b3189d0087cbfef9625d80bfd0169e59"
 dependencies = [
  "trust-tasks-build",
  "trust-tasks-rs",
@@ -4817,8 +4828,8 @@ dependencies = [
 
 [[package]]
 name = "vti-specs-vtc"
-version = "0.18.0"
-source = "git+https://github.com/bmiller59/verifiable-trust-infrastructure?rev=d2e706dfa34a2bb983a62244df9173d60d0c5eba#d2e706dfa34a2bb983a62244df9173d60d0c5eba"
+version = "0.19.0"
+source = "git+https://github.com/OpenVTC/verifiable-trust-infrastructure?rev=30c92508b3189d0087cbfef9625d80bfd0169e59#30c92508b3189d0087cbfef9625d80bfd0169e59"
 dependencies = [
  "trust-tasks-build",
  "trust-tasks-rs",
@@ -4827,7 +4838,7 @@ dependencies = [
 [[package]]
 name = "vti-specs-vtn"
 version = "0.8.0"
-source = "git+https://github.com/bmiller59/verifiable-trust-infrastructure?rev=d2e706dfa34a2bb983a62244df9173d60d0c5eba#d2e706dfa34a2bb983a62244df9173d60d0c5eba"
+source = "git+https://github.com/OpenVTC/verifiable-trust-infrastructure?rev=30c92508b3189d0087cbfef9625d80bfd0169e59#30c92508b3189d0087cbfef9625d80bfd0169e59"
 dependencies = [
  "trust-tasks-build",
  "trust-tasks-rs",

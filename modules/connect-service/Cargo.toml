@@ -43,7 +43,7 @@ required-features = ["fake-vta"]
 [dependencies]
 # Assumption (docs/assumptions.md, step 13): a path dependency on a detached worktree of the VTI commit that has
 # persistent grants (`feat/hcp-14`, 630059969). Fallback: a git or crates dependency once the library is published.
-vta-hcp-client = { git = "https://github.com/bmiller59/verifiable-trust-infrastructure", rev = "d2e706dfa34a2bb983a62244df9173d60d0c5eba" }
+vta-hcp-client = { git = "https://github.com/OpenVTC/verifiable-trust-infrastructure", rev = "30c92508b3189d0087cbfef9625d80bfd0169e59" }
 vta-kit-interface = { path = "../../crates/vta-kit-interface", default-features = false }
 trust-tasks-rs = { version = "0.48", default-features = false, features = ["validate"] }
 
