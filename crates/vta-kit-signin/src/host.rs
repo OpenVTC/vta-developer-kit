@@ -270,7 +270,6 @@ impl vti_oob_server::OobHost for OobHost {
                 _ => Eligibility::RefusedTelling {
                     reason: "not admitted".into(),
                     told: NOT_ADMITTED.into(),
-                    message: NOT_ADMITTED_MESSAGE.into(),
                 },
             },
             // Fail closed, and say nothing of why.

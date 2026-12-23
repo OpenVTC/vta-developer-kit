@@ -252,7 +252,7 @@ async fn a_persona_the_policy_does_not_know_is_refused_without_a_reason() {
 }
 
 #[tokio::test]
-async fn a_persona_refused_after_it_proved_itself_is_told_and_gets_no_session() {
+async fn a_persona_refused_after_it_proved_itself_is_not_told_and_gets_no_session() {
     let rig = rig(Some(Arc::new(RemovedMidway(Default::default())))).await;
     let (k_b, k_a) = (did_key(27), did_key(28));
     let header = bind_header(&bind_secret());
@@ -261,7 +261,8 @@ async fn a_persona_refused_after_it_proved_itself_is_told_and_gets_no_session() 
     assert_eq!(code(&pr), "auth/oob:notAuthorized", "{pr}");
     let (d, cookies) = rig.redeem(&k_b, &id, Some(&header)).await;
     assert_eq!(code(&d), "auth/oob/redeem:declined", "{d}");
-    assert_eq!(d["payload"]["details"]["reason"], vta_kit_signin::NOT_ADMITTED, "{d}");
+    // VTI-OPS-035: a refusal before the person approved is told to no one; only the `decided` gate tells.
+    assert!(d["payload"]["details"].get("reason").is_none(), "{d}");
     assert!(cookies.is_empty());
 }
 

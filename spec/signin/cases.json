@@ -83,10 +83,10 @@
       { "op": "prove", "start": "s", "who": "$alice", "number": "right", "as": "p", "expect": { "code": "auth/oob:notAuthorized" } },
       { "op": "redeem", "start": "s", "as": "d", "expect": { "code": "auth/oob/redeem:declined", "detailsAbsent": ["reason"], "cookies": { "none": true } } }
     ] },
-    { "id": "a-persona-refused-after-it-proved-itself-is-told-and-gets-no-session", "policy": "removedMidway", "steps": [
+    { "id": "a-persona-refused-after-it-proved-itself-is-not-told-and-gets-no-session", "policy": "removedMidway", "steps": [
       { "op": "start", "browser": "k27", "wallet": "k28", "cookie": "c1", "as": "s" },
       { "op": "prove", "start": "s", "who": "$alice", "number": "right", "as": "p", "expect": { "code": "auth/oob:notAuthorized" } },
-      { "op": "redeem", "start": "s", "as": "d", "expect": { "code": "auth/oob/redeem:declined", "detailsEq": { "reason": "notAdmitted" }, "cookies": { "none": true } } }
+      { "op": "redeem", "start": "s", "as": "d", "expect": { "code": "auth/oob/redeem:declined", "detailsAbsent": ["reason"], "cookies": { "none": true } } }
     ] },
     { "id": "the-binding-cookie-name-is-host-prefixed", "steps": [
       { "op": "assert", "startsWith": ["$bindCookie", "__Host-"] },

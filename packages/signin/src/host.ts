@@ -579,13 +579,11 @@ export class OobHost {
     }
     // 5. The policy again, now the DID has proved itself.
     const proved = await this.#gate("proved", member);
-    if (proved.kind === "refused") {
+    // A refusal here is told to no one: the person has only chosen an identity and typed the number, not approved
+    // (VTI-OPS-035). A telling refusal is read as a plain one; the one that tells is at the `decided` gate.
+    if (proved.kind === "refused" || proved.kind === "refusedTelling") {
       await fail(proved.reason);
       return this.#notAuthorized(doc, "prove");
-    }
-    if (proved.kind === "refusedTelling") {
-      await this.#decline(rec, "claimed", proved.reason, proved.told);
-      return this.#refusedTelling(doc, "prove", proved.told, proved.message);
     }
     if (!rec.step1) return this.reject(doc, "internalError", "claimed request has no step 1");
     const step2: Json = {
