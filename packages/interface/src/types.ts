@@ -1,0 +1,100 @@
+/** The opaque handle of a connection. It is not an access token and holds none. */
+export type ConnectionId = string & { readonly __connection: unique symbol };
+
+export type Action = "read" | "write";
+export type EndedReason = "declined" | "denied" | "expired" | "revoked" | "relinquished";
+
+export interface Access {
+  categories: string[];
+  purposes: string[];
+  actions: Action[];
+}
+
+export interface AccessRequest {
+  /** Only `{ vta }` in 0.1; the connect scan and one scan add variants. */
+  target: { vta: string };
+  label: string;
+  categories: string[];
+  purposes: string[];
+  actions: Action[];
+  /** "temporary" (default). "persistent" is `not-supported` until P2. */
+  grantType?: "temporary" | "persistent";
+}
+
+export interface ConnectionInfo {
+  id: ConnectionId;
+  state: "pending" | "granted" | "ended";
+  confirmed: boolean;
+  label: string;
+  vta: string;
+  endedReason?: EndedReason;
+  access?: Access;
+  /** Unix seconds. */
+  expiresAt?: number;
+}
+
+export interface Entry {
+  ref: string;
+  category: string;
+  value: string;
+  version: number;
+}
+
+export interface Directive {
+  id: string;
+  text: string;
+}
+
+export interface QueryRequest {
+  category?: string;
+  purpose: string;
+}
+export interface GetEntryRequest {
+  ref: string;
+  purpose: string;
+}
+export interface CreateEntryRequest {
+  category: string;
+  value: string;
+  purpose: string;
+  idempotencyKey: string;
+}
+export interface ReviseEntryRequest {
+  ref: string;
+  value: string;
+  purpose: string;
+  expectedVersion: number;
+}
+export interface WithdrawEntryRequest {
+  ref: string;
+  purpose: string;
+}
+export interface ReportSharingRequest {
+  entryRef: string;
+  recipient: string;
+  purpose: string;
+}
+
+export interface QueryResult {
+  entries: Entry[];
+  directives: Directive[];
+  /** True until the connection is confirmed. */
+  displayOnly: boolean;
+}
+export interface EntryResult {
+  entry: Entry;
+  directives: Directive[];
+  displayOnly: boolean;
+}
+export interface GrantInfo {
+  grantId: string;
+  access: Access;
+  expiresAt: number;
+  directives: Directive[];
+}
+
+export interface HcpEvent {
+  type: "revoked" | "expired" | "renewed" | "directive";
+  connection: ConnectionId;
+  directive?: Directive;
+}

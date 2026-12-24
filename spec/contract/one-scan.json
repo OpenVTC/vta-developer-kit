@@ -1,0 +1,585 @@
+{
+ "version": 1,
+ "about": "Language-neutral one-scan cases (step 10d), mirroring vta-hcp-client open_scan/tests.rs. A case makes an open offer (a code before any VTA is known) for a site on a virtual clock, then drives VTAs that fetch and push. VTAs are named (a, b, ...); {vta,document} declares one reachable with a DID document of that kind (tsp, didcomm, neither, private-endpoint, localhost-mediator, private-mediator). Acts: fetch (variant good|unsigned|forged|other-request|other-site|extra-member|stale; issuer replaces the DID the fetch names; atSeconds reads it that much later), fetch-both, push (thread handed|nothing), revoke, advance, confirm, confirmed (expect {error,reason}). {mark:'asked'} notes the DID documents asked so far. expect keys: bound (VTA name or null), leg, sent (documents the site sent), asked (documents resolved, or 'unchanged'), connects (wires opened), status (unfetched|expired|offered|granted|ended:<reason>), arrived, visitorConfirmed, grantId, listed, handOver (the VTA the hand-over is for), lastSent ('ack'), noToken, codeIsSite. A case may set lifetime (seconds), request (members replacing the default) and startError (the offer is refused with that code). The TypeScript library runs these over the real OpenOffer; the Rust interface fake does not model one scan (docs/assumptions.md, A10d-1), so its test only checks the file's shape and case ids.",
+ "constants": {
+  "requestLifetimeSeconds": 600,
+  "handedOverLifetimeSeconds": 4500
+ },
+ "cases": [
+  {
+   "id": "a-code-is-made-before-any-vta-is-known-and-nothing-is-sent",
+   "steps": [
+    {
+     "expect": {
+      "bound": null,
+      "sent": 0,
+      "asked": 0,
+      "connects": 0,
+      "status": "unfetched",
+      "codeIsSite": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-request-the-client-would-refuse-makes-no-code",
+   "request": {
+    "categories": []
+   },
+   "startError": "malformed-request",
+   "steps": []
+  },
+  {
+   "id": "the-first-provable-fetch-binds-the-offer-and-gets-the-request-over-tsp",
+   "steps": [
+    {
+     "vta": "a",
+     "document": "tsp"
+    },
+    {
+     "act": "fetch",
+     "vta": "a",
+     "variant": "good"
+    },
+    {
+     "expect": {
+      "bound": "a",
+      "leg": "tsp",
+      "sent": 1,
+      "connects": 1,
+      "status": "offered",
+      "handOver": "a"
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-didcomm-only-vta-is-bound-on-didcomm",
+   "steps": [
+    {
+     "vta": "a",
+     "document": "didcomm"
+    },
+    {
+     "act": "fetch",
+     "vta": "a",
+     "variant": "good"
+    },
+    {
+     "expect": {
+      "bound": "a",
+      "leg": "didcomm",
+      "sent": 1,
+      "connects": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-vta-that-speaks-neither-transport-is-not-bound",
+   "steps": [
+    {
+     "vta": "a",
+     "document": "neither"
+    },
+    {
+     "act": "fetch",
+     "vta": "a",
+     "variant": "good"
+    },
+    {
+     "expect": {
+      "bound": null,
+      "sent": 0,
+      "connects": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-fetch-that-does-not-prove-itself-is-ignored-and-does-not-count",
+   "steps": [
+    {
+     "vta": "a",
+     "document": "tsp"
+    },
+    {
+     "act": "fetch",
+     "vta": "a",
+     "variant": "unsigned"
+    },
+    {
+     "expect": {
+      "bound": null,
+      "sent": 0
+     }
+    },
+    {
+     "act": "fetch",
+     "vta": "a",
+     "variant": "forged"
+    },
+    {
+     "expect": {
+      "bound": null,
+      "sent": 0
+     }
+    },
+    {
+     "act": "fetch",
+     "vta": "a",
+     "variant": "other-request"
+    },
+    {
+     "expect": {
+      "bound": null,
+      "sent": 0
+     }
+    },
+    {
+     "act": "fetch",
+     "vta": "a",
+     "variant": "other-site"
+    },
+    {
+     "expect": {
+      "bound": null,
+      "sent": 0
+     }
+    },
+    {
+     "act": "fetch",
+     "vta": "a",
+     "variant": "extra-member"
+    },
+    {
+     "expect": {
+      "bound": null,
+      "sent": 0
+     }
+    },
+    {
+     "act": "fetch",
+     "vta": "a",
+     "variant": "good"
+    },
+    {
+     "expect": {
+      "bound": "a",
+      "sent": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-stale-fetch-or-an-expired-code-binds-nothing",
+   "steps": [
+    {
+     "vta": "a",
+     "document": "tsp"
+    },
+    {
+     "act": "fetch",
+     "vta": "a",
+     "variant": "stale"
+    },
+    {
+     "expect": {
+      "bound": null,
+      "sent": 0
+     }
+    },
+    {
+     "act": "fetch",
+     "vta": "a",
+     "variant": "good",
+     "atSeconds": 700
+    },
+    {
+     "expect": {
+      "bound": null,
+      "sent": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-vta-or-mediator-that-breaks-the-host-rules-is-not-contacted",
+   "steps": [
+    {
+     "act": "fetch",
+     "vta": "x",
+     "variant": "good",
+     "issuer": "did:web:localhost"
+    },
+    {
+     "act": "fetch",
+     "vta": "x",
+     "variant": "good",
+     "issuer": "did:web:10.0.0.1"
+    },
+    {
+     "act": "fetch",
+     "vta": "x",
+     "variant": "good",
+     "issuer": "did:web:vta.example.org%3A8443"
+    },
+    {
+     "act": "fetch",
+     "vta": "x",
+     "variant": "good",
+     "issuer": "did:webvh:QmScid:printer.local"
+    },
+    {
+     "act": "fetch",
+     "vta": "x",
+     "variant": "good",
+     "issuer": "did:webs:localhost:EAid"
+    },
+    {
+     "act": "fetch",
+     "vta": "x",
+     "variant": "good",
+     "issuer": "did:webs:10.0.0.1:EAid"
+    },
+    {
+     "act": "fetch",
+     "vta": "x",
+     "variant": "good",
+     "issuer": "did:example:vta"
+    },
+    {
+     "act": "fetch",
+     "vta": "x",
+     "variant": "good",
+     "issuer": "did:scid:vh:2:abc"
+    },
+    {
+     "expect": {
+      "asked": 0,
+      "sent": 0,
+      "bound": null
+     }
+    },
+    {
+     "vta": "p1",
+     "document": "private-endpoint"
+    },
+    {
+     "act": "fetch",
+     "vta": "p1",
+     "variant": "good"
+    },
+    {
+     "vta": "p2",
+     "document": "localhost-mediator"
+    },
+    {
+     "act": "fetch",
+     "vta": "p2",
+     "variant": "good"
+    },
+    {
+     "vta": "p3",
+     "document": "private-mediator"
+    },
+    {
+     "act": "fetch",
+     "vta": "p3",
+     "variant": "good"
+    },
+    {
+     "expect": {
+      "bound": null,
+      "sent": 0,
+      "connects": 0
+     }
+    },
+    {
+     "vta": "a",
+     "document": "tsp"
+    },
+    {
+     "act": "fetch",
+     "vta": "a",
+     "variant": "good"
+    },
+    {
+     "expect": {
+      "bound": "a",
+      "sent": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-second-fetch-of-one-code-from-another-sender-gets-nothing",
+   "steps": [
+    {
+     "vta": "a",
+     "document": "tsp"
+    },
+    {
+     "act": "fetch",
+     "vta": "a",
+     "variant": "good"
+    },
+    {
+     "vta": "b",
+     "document": "tsp"
+    },
+    {
+     "mark": "asked"
+    },
+    {
+     "act": "fetch",
+     "vta": "b",
+     "variant": "good"
+    },
+    {
+     "expect": {
+      "bound": "a",
+      "sent": 1,
+      "connects": 1,
+      "asked": "unchanged"
+     }
+    }
+   ]
+  },
+  {
+   "id": "two-fetches-at-once-give-one-winner",
+   "steps": [
+    {
+     "vta": "a",
+     "document": "tsp"
+    },
+    {
+     "vta": "b",
+     "document": "tsp"
+    },
+    {
+     "act": "fetch-both",
+     "vtas": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "expect": {
+      "sent": 1,
+      "connects": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-push-is-held-to-the-vta-that-fetched",
+   "steps": [
+    {
+     "vta": "a",
+     "document": "tsp"
+    },
+    {
+     "vta": "b",
+     "document": "tsp"
+    },
+    {
+     "act": "push",
+     "vta": "b",
+     "thread": "nothing"
+    },
+    {
+     "expect": {
+      "sent": 0,
+      "bound": null
+     }
+    },
+    {
+     "act": "fetch",
+     "vta": "a",
+     "variant": "good"
+    },
+    {
+     "expect": {
+      "sent": 1
+     }
+    },
+    {
+     "act": "push",
+     "vta": "b",
+     "thread": "handed"
+    },
+    {
+     "expect": {
+      "sent": 1,
+      "arrived": false
+     }
+    },
+    {
+     "act": "push",
+     "vta": "a",
+     "thread": "handed"
+    },
+    {
+     "expect": {
+      "sent": 2,
+      "arrived": true,
+      "lastSent": "ack",
+      "status": "granted"
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-code-nobody-fetches-sends-nothing-and-expires",
+   "lifetime": 1,
+   "steps": [
+    {
+     "act": "advance",
+     "seconds": 2
+    },
+    {
+     "expect": {
+      "status": "expired",
+      "sent": 0,
+      "asked": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-declined-approval-pushes-no-grant",
+   "steps": [
+    {
+     "vta": "a",
+     "document": "tsp"
+    },
+    {
+     "act": "fetch",
+     "vta": "a",
+     "variant": "good"
+    },
+    {
+     "expect": {
+      "status": "offered",
+      "arrived": false
+     }
+    },
+    {
+     "act": "confirm",
+     "expect": {
+      "error": "not-connected",
+      "reason": "pending"
+     }
+    },
+    {
+     "act": "advance",
+     "seconds": 4501
+    },
+    {
+     "expect": {
+      "status": "ended:no-push",
+      "arrived": false,
+      "sent": 1
+     }
+    },
+    {
+     "act": "confirmed",
+     "expect": {
+      "error": "not-connected",
+      "reason": "unconfirmed"
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-visitor-confirms-what-arrived-before-it-is-used-and-revoking-ends-it",
+   "steps": [
+    {
+     "vta": "a",
+     "document": "tsp"
+    },
+    {
+     "act": "fetch",
+     "vta": "a",
+     "variant": "good"
+    },
+    {
+     "act": "push",
+     "vta": "a",
+     "thread": "handed"
+    },
+    {
+     "expect": {
+      "arrived": true,
+      "visitorConfirmed": false,
+      "grantId": true
+     }
+    },
+    {
+     "act": "confirmed",
+     "expect": {
+      "error": "not-connected",
+      "reason": "unconfirmed"
+     }
+    },
+    {
+     "act": "confirm"
+    },
+    {
+     "expect": {
+      "visitorConfirmed": true,
+      "listed": true
+     }
+    },
+    {
+     "act": "confirmed"
+    },
+    {
+     "act": "revoke",
+     "vta": "a"
+    },
+    {
+     "expect": {
+      "status": "ended:revoked",
+      "arrived": false,
+      "noToken": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-revocation-notice-from-another-sender-is-ignored",
+   "steps": [
+    {
+     "vta": "a",
+     "document": "tsp"
+    },
+    {
+     "vta": "b",
+     "document": "tsp"
+    },
+    {
+     "act": "fetch",
+     "vta": "a",
+     "variant": "good"
+    },
+    {
+     "act": "push",
+     "vta": "a",
+     "thread": "handed"
+    },
+    {
+     "act": "revoke",
+     "vta": "b"
+    },
+    {
+     "expect": {
+      "arrived": true,
+      "status": "granted"
+     }
+    }
+   ]
+  }
+ ]
+}

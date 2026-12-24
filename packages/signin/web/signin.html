@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Sign in</title>
+<link rel="stylesheet" href="{{assets}}/signin.css">
+<script type="module" src="{{assets}}/signin.js"></script>
+</head>
+<body>
+<main id="signin" data-service-did="{{service_did}}" data-link-host="{{link_host}}" data-door="{{door}}" data-me="{{me}}" data-logout="{{logout}}" data-qr="{{qr}}" data-after="{{after}}">
+<h1>Sign in to {{service_name}}</h1>
+<noscript>
+<p>Signing in with your wallet needs JavaScript in this browser: the page makes a one-time key and signs your request with it. Turn JavaScript on for this site and reload.</p>
+</noscript>
+<p data-oob-status role="status">Starting.</p>
+<section data-oob-prompt hidden>
+<p>Scan this code with your wallet, or open it on this device.</p>
+<a data-oob-link href="#"><img data-oob-qr alt="Sign-in code for your wallet" width="256" height="256"></a>
+<p>Request <code data-oob-request-id></code></p>
+<p>Number to enter in your wallet: <strong data-oob-match-number>&ndash;</strong></p>
+</section>
+<section data-oob-confirm hidden>
+<p>You are signing in as</p>
+<p><code data-oob-did></code></p>
+<button type="button" data-oob-yes>Continue</button>
+<button type="button" data-oob-no>Not me</button>
+</section>
+</main>
+</body>
+</html>

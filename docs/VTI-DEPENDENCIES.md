@@ -1,0 +1,59 @@
+# Dependencies on the verifiable-trust-infrastructure (VTI) repository
+
+Two parts of the kit build on code from https://github.com/OpenVTC/verifiable-trust-infrastructure (VTI), now merged on its
+`main` and pinned to a commit there. Everything else (the interface crate, all TypeScript packages, the examples, the specification, CI's `native`
+job) needs no VTI checkout.
+
+| Kit part | Needs from VTI | Crates used |
+|---|---|---|
+| `crates/vta-kit-signin` (step 7, Rust sign-in) | the inbound-cookie change on `vti-oob-server`'s `HttpContext` (`with_cookies`, `cookie`), from the OIDC work (VTI PR #3389) | `vti-oob-server`, `vti-common`, `vti-trust-task-server`, `vti-specs-core`, `vta-sdk` (features `proof-verify`, `client`) |
+| `modules/connect-service` (step 13) | `vta-hcp-client` with persistent grants and the `test-support` feature (native HCP client, VTI PR #3390 and its follow-ups) | `vta-hcp-client` |
+
+## Current pin (2026-12-23)
+
+Both crates are pinned to VTI `main` commit `30c92508b3189d0087cbfef9625d80bfd0169e59` (#3449, the OIDC provider and the
+cookie change; it contains #3448, the native HCP client, as `d773b0b62`), at `https://github.com/OpenVTC/verifiable-trust-infrastructure`.
+`crates/vta-kit-signin/Cargo.toml` and `modules/connect-service/Cargo.toml` name that URL and commit, so cargo fetches it:
+no local VTI checkout is needed. The earlier pins were on the `bmiller59` fork and on draft branches (history below).
+
+To move the pin, use a commit on VTI `origin/main`, not a branch name:
+
+```sh
+scripts/pin-vti.sh --url https://github.com/OpenVTC/verifiable-trust-infrastructure --oob-rev <sha> --connect-rev <sha>
+(cd crates/vta-kit-signin && cargo update && cargo test -- --test-threads=1)
+(cd modules/connect-service && cargo update && cargo test --features fake-vta)
+git add -A && git commit -s -m "build: move the VTI pin"
+```
+
+`scripts/pin-vti.sh --check` lists what is path and what is git. CI's `vti-dependent` and `connect-service` jobs run the same script
+from three repository variables, which are skipped while unset. Set them on OpenVTC/vta-developer-kit (Settings, Secrets and
+variables, Actions, Variables) to the same values as the manifests:
+
+```
+VTI_GIT_URL      https://github.com/OpenVTC/verifiable-trust-infrastructure
+VTI_OOB_REV      30c92508b3189d0087cbfef9625d80bfd0169e59
+VTI_CONNECT_REV  30c92508b3189d0087cbfef9625d80bfd0169e59
+```
+
+## History (kept for the record)
+
+Before the merge the kit was verified on draft branches from a fork (2026-12-22: #3449 `feat/oidc-provider` at `7c0794592`,
+#3448 `feat/native-hcp-client` at `d2e706dfa`, on `bmiller59/verifiable-trust-infrastructure`; earlier `a49511d28`, `b0cc452d1`,
+`6484cd2df`, `630059969`). Those commits are superseded and may disappear when the fork branches are rebuilt.
+
+## Old local-path setup (no longer the committed state)
+
+`scripts/link-vti.sh` creates `.vti/oob` and `.vti/connect` symlinks to VTI checkouts. It only helps if you rewrite the
+manifests back to path dependencies (`../../.vti/oob/<crate>`) by hand; `pin-vti.sh --restore` restores the committed (git)
+form, not paths. Ignore it unless you are working on VTI and the kit together.
+
+## Known flake: the sign-in `flow` tests in parallel
+
+Against VTI `6484cd2df`, `cargo test` in `crates/vta-kit-signin` fails one `tests/flow.rs` case in about two runs in three (a
+different case each time, with `auth/oob:rateLimited` where the test expects another code), and passes with
+`cargo test --test flow -- --test-threads=1` (13 of 13) and in some parallel runs. The limiter is in `vti-oob-server`, not in
+the kit (the crate's sources are unchanged from before this finding). Run the crate with `-- --test-threads=1` until the
+limiter is made per-host or the tests give each host its own client key. Seen 2026-12-20, three runs of four.
+
+Fallbacks, in the order of `docs/assumptions.md` S7-1, if the pin cannot be used: a registry release of `vti-oob-server` with
+`with_cookies`; or carry the cookie change as a patch on a released `vti-oob-server`.

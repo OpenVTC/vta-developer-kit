@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""A Python application on the connect service: connect to a person's VTA, show what arrived, keep the connection
+across a restart, and notice when the person revokes it. Standard library only.
+
+    VTA_CONNECT_URL=http://127.0.0.1:7878 VTA_CONNECT_SECRET=... python3 example.py connect <vta-did>
+    ... python3 example.py show        # after a restart of this program or of the service
+
+The application keeps one thing: the connection id, in `connection.json`. It is not a token and opens nothing.
+"""
+
+import json
+import sys
+from pathlib import Path
+
+from vta_connect import ConnectClient, ConnectError
+
+PURPOSE = "https://purposes.example/travel-booking"
+CATEGORY = "travel_preferences"
+STATE = Path("connection.json")
+
+
+def connect(client: ConnectClient, vta: str, state: Path = STATE, wait_seconds: int = 120) -> dict:
+    """Ask, wait for the person, and keep the id. Returns the connection (granted, not yet confirmed)."""
+    conn = client.request_access(vta, "Trip planner", [CATEGORY], [PURPOSE], ["read"])
+    state.write_text(json.dumps({"connection": conn["id"]}))
+    while conn["state"] == "pending":
+        conn = client.wait_for_grant(conn["id"], wait_seconds)
+    return conn
+
+
+def resume(client: ConnectClient, state: Path = STATE) -> dict:
+    """After a restart: the same connection by the id kept, as the service lists it (or None if it is gone)."""
+    wanted = json.loads(state.read_text())["connection"]
+    return next((c for c in client.connections() if c["id"] == wanted), None)
+
+
+def show(client: ConnectClient, conn: dict) -> dict:
+    """What arrived, for the visitor. Display only until they confirm."""
+    result = client.query(conn["id"], PURPOSE)
+    return {"entries": result["entries"], "displayOnly": result["displayOnly"]}
+
+
+def main(argv: list) -> int:
+    client = ConnectClient.from_env()
+    try:
+        if argv[:1] == ["connect"] and len(argv) == 2:
+            conn = connect(client, argv[1])
+            print(json.dumps(show(client, conn), indent=1))
+            print("Confirm to use it:  python3 example.py confirm")
+        elif argv[:1] == ["confirm"]:
+            conn = resume(client)
+            print(json.dumps(client.confirm(conn["id"]), indent=1))
+        elif argv[:1] == ["show"]:
+            conn = resume(client)
+            if conn is None or conn["state"] != "granted":
+                print("not connected:", conn and conn.get("endedReason"))
+                return 1
+            print(json.dumps(show(client, conn), indent=1))
+        else:
+            print(__doc__)
+            return 2
+    except ConnectError as e:
+        print(f"{e.code}: {e.message}")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
