@@ -112,7 +112,7 @@ pub fn leak_check(outputs: &[String], tokens: &[String], message: &str) -> Resul
 
 /// Drive a future that needs no I/O (the fake's) to completion on this thread.
 pub fn block_on<F: Future>(f: F) -> F::Output {
-    let mut f = Box::pin(f);
+    let mut f = std::pin::pin!(f);
     let mut cx = Context::from_waker(Waker::noop());
     loop {
         if let Poll::Ready(v) = f.as_mut().poll(&mut cx) {
@@ -251,9 +251,9 @@ pub fn run_case<C: HcpClient, P: ProviderControl>(
                             Some("decline") => Decision::Decline,
                             _ => Decision::Deny,
                         };
-                        provider.decide(&handle(s, &vars).map_err(&here)?, d);
+                        provider.decide(&handle(s, &vars).map_err(here)?, d);
                     }
-                    "revoke" => provider.revoke(&handle(s, &vars).map_err(&here)?),
+                    "revoke" => provider.revoke(&handle(s, &vars).map_err(here)?),
                     "advance" => provider.advance(s["seconds"].as_u64().ok_or_else(|| here("no seconds".into()))?),
                     "failNext" => {
                         let code: ErrorCode =
@@ -261,10 +261,9 @@ pub fn run_case<C: HcpClient, P: ProviderControl>(
                         provider.fail_next(code);
                     }
                     "setReachable" => provider.set_reachable(s["value"].as_bool().unwrap_or(true)),
-                    "addDirective" => provider.add_directive(
-                        &handle(s, &vars).map_err(&here)?,
-                        s["text"].as_str().unwrap_or_default(),
-                    ),
+                    "addDirective" => {
+                        provider.add_directive(&handle(s, &vars).map_err(here)?, s["text"].as_str().unwrap_or_default())
+                    }
                     "assertNothingWritten" => {
                         if provider.writes_received() != 0 {
                             return Err(here(format!(
@@ -286,13 +285,13 @@ pub fn run_case<C: HcpClient, P: ProviderControl>(
                 continue;
             }
             if let Some(want) = s.get("events") {
-                let want = resolve(want, &vars).map_err(&here)?;
+                let want = resolve(want, &vars).map_err(here)?;
                 let got = Value::Array(std::mem::take(&mut *seen.lock().expect("events")));
                 subset(&want, &got, &here("events".into()))?;
                 continue;
             }
             let op = s["call"].as_str().ok_or_else(|| here("no call".into()))?;
-            let args = resolve(s.get("with").unwrap_or(&Value::Null), &vars).map_err(&here)?;
+            let args = resolve(s.get("with").unwrap_or(&Value::Null), &vars).map_err(here)?;
             let outcome = block_on(invoke(client, op, s, &vars, args));
             match &outcome {
                 Ok(v) => recording.push(v.to_string()),
@@ -330,7 +329,7 @@ pub fn run_case<C: HcpClient, P: ProviderControl>(
                     .as_ref()
                     .map_err(|e| here(format!("{op}: unexpected error {e}")))?;
                 if let Some(ok) = want.get("ok") {
-                    subset(&resolve(ok, &vars).map_err(&here)?, v, &here(op.to_owned()))?;
+                    subset(&resolve(ok, &vars).map_err(here)?, v, &here(op.to_owned()))?;
                 }
             }
             if let (Some(name), Ok(v)) = (s["as"].as_str(), &outcome) {

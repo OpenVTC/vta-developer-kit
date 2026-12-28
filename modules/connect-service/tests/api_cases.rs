@@ -62,14 +62,14 @@ fn run(case: &Value) -> Result<(), String> {
         if let Some(p) = s["provider"].as_str() {
             match p {
                 "decide" => {
-                    let id = id_of(s, &vars).map_err(&here)?;
+                    let id = id_of(s, &vars).map_err(here)?;
                     rig.control(
                         "decide",
                         &json!({ "index": index_of(&api, &id), "decision": s["decision"] }),
                     );
                 }
                 "revoke" | "revokeQuietly" => {
-                    let id = id_of(s, &vars).map_err(&here)?;
+                    let id = id_of(s, &vars).map_err(here)?;
                     let wait = p == "revoke" && s["wait"] != json!(false);
                     rig.control("revoke", &json!({ "index": index_of(&api, &id), "wait": wait }));
                 }
@@ -112,9 +112,9 @@ fn run(case: &Value) -> Result<(), String> {
             continue;
         }
         let op = s["call"].as_str().ok_or_else(|| here("no call".into()))?;
-        let mut body = resolve(s.get("with").unwrap_or(&json!({})), &vars).map_err(&here)?;
+        let mut body = resolve(s.get("with").unwrap_or(&json!({})), &vars).map_err(here)?;
         if s.get("on").is_some() {
-            body["connection"] = json!(id_of(s, &vars).map_err(&here)?);
+            body["connection"] = json!(id_of(s, &vars).map_err(here)?);
         }
         let auth = s["auth"].as_str().unwrap_or("good");
         let method = s["method"].as_str().unwrap_or("POST");
@@ -149,7 +149,7 @@ fn run(case: &Value) -> Result<(), String> {
             }
         }
         if let Some(ok) = want.get("ok") {
-            subset(&resolve(ok, &vars).map_err(&here)?, &reply.body, &here(op.to_owned()))?;
+            subset(&resolve(ok, &vars).map_err(here)?, &reply.body, &here(op.to_owned()))?;
         }
         if let Some(name) = s["as"].as_str()
             && reply.status == 200
