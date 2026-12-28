@@ -6,8 +6,10 @@ umask 002
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export LAB_DIR="${LAB_DIR:-/tmp/hcplab}"
 export STARTER="${STARTER:?set STARTER to a checkout of openvti-starter}"
-export VTA_IMAGE="${VTA_IMAGE:-vta:0.100.0-0faeda7d}"
-export MEDIATOR_IMAGE="${MEDIATOR_IMAGE:-mediator:0.57.0-f00e34d5}"
+# Unset: the images the starter pins (lab/node/images.mjs).
+VTA_IMAGE="${VTA_IMAGE:-$(node "$HERE/node/images.mjs" vta "$STARTER")}"
+MEDIATOR_IMAGE="${MEDIATOR_IMAGE:-$(node "$HERE/node/images.mjs" mediator "$STARTER")}"
+export VTA_IMAGE MEDIATOR_IMAGE
 export REDIS_IMAGE="${REDIS_IMAGE:-redis:7.4.6-alpine}"
 export FRONT_IMAGE="${FRONT_IMAGE:-caddy@sha256:0c994536bddb66445885237f1a5dcc1916bccea922661c76b4e9fc24061f9b52}"
 export VTA_HOST="${VTA_HOST:-vta.hcplab.test}"

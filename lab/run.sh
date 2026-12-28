@@ -8,6 +8,10 @@ KIT="$(cd "$HERE/.." && pwd)"
 export LAB_DIR="${LAB_DIR:-/tmp/hcplab-$(date +%F)}"
 KEEP=0; RUST=1
 for a in "$@"; do case "$a" in --keep-stack) KEEP=1;; --skip-rust) RUST=0;; esac; done
+STARTER="${STARTER:?set STARTER to a checkout of openvti-starter}"
+VTA_IMAGE="${VTA_IMAGE:-$(node "$HERE/node/images.mjs" vta "$STARTER")}" || exit 2
+MEDIATOR_IMAGE="${MEDIATOR_IMAGE:-$(node "$HERE/node/images.mjs" mediator "$STARTER")}" || exit 2
+export STARTER VTA_IMAGE MEDIATOR_IMAGE
 mkdir -p "$LAB_DIR/tmp"; [ -f "$LAB_DIR/.keep-until" ] || printf '%s\nhcp kit lab run\n%s\n' "$(date -d '+2 days' +%F)" "$(id -un)" > "$LAB_DIR/.keep-until"
 export TMPDIR="$LAB_DIR/tmp"
 VTI_HCP14="${VTI_HCP14:-}"   # a checkout of the VTI repository at the step 14 client (feat/hcp-14); empty skips the Rust reference run
@@ -42,6 +46,6 @@ const st= rc==="skipped"?"not-run": (rc==="0" && /\b0 failed/.test(m.join(" ")) 
 r.push({id:"7",title:"Rust vta-hcp-client e2e (hcp_e2e, VTI hcp-14): TSP and DIDComm, hold, approve, query, revoke notice, persistent, restart",status:st,detail: st==="not-run"?"not run: skipped (--skip-rust), or no hcp-14 worktree. It is a long cargo build of vta-mcp; the shared heavy-run queue can hold it for a long time. Run lab/run.sh without --skip-rust when the queue is free.":`cargo rc=${rc}; ${tests}; ${m.join(" ")}. It runs the VTI repo test with its embedded MockVta and mediator, so it is the reference for the Rust client, not a run against this lab stack.`,seconds:0});
 fs.writeFileSync(p,JSON.stringify(r,null,2));' "$rc"
 node -e 'const i=(n)=>require("child_process").execSync("docker image inspect "+n+" --format {{.Id}}").toString().trim().slice(0,19);
-require("fs").writeFileSync(process.env.LAB_DIR+"/meta.json",JSON.stringify({when:new Date().toISOString(),stack:"vta:0.100.0-0faeda7d "+i("vta:0.100.0-0faeda7d")+", mediator:0.57.0-f00e34d5 "+i("mediator:0.57.0-f00e34d5")+", the starter pins (images consumed, not built); names vta.hcplab.test and mediator.hcplab.test behind a Caddy front with its own CA; DIDComm through the real mediator",note:"One Linux host, one run, a stand-in wallet (the VTA admin did:key and HCP management client). No phone."}))'
+require("fs").writeFileSync(process.env.LAB_DIR+"/meta.json",JSON.stringify({when:new Date().toISOString(),stack:process.env.VTA_IMAGE+" "+i(process.env.VTA_IMAGE)+", "+process.env.MEDIATOR_IMAGE+" "+i(process.env.MEDIATOR_IMAGE)+" (images consumed, not built); names vta.hcplab.test and mediator.hcplab.test behind a Caddy front with its own CA; DIDComm through the real mediator",note:"One Linux host, one run, a stand-in wallet (the VTA admin did:key and HCP management client). No phone."}))' || { echo "could not record the run; RESULTS.md not rewritten" >&2; exit 1; }
 node "$HERE/node/render.mjs" "$LAB_DIR/results.json" "$HERE/RESULTS.md" "$LAB_DIR/meta.json" 
 echo "== wrote $HERE/RESULTS.md"
