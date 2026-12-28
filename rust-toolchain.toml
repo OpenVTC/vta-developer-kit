@@ -1,0 +1,7 @@
+# The compiler CI and local builds use, kept equal to verifiable-trust-infrastructure's rust-toolchain.toml, whose
+# conventions this repository follows. With `stable` and `-D warnings`, a new Rust release's lints could fail CI with no
+# code change. Move it deliberately, in the same change as any fixes the new lints ask for.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+components = ["rustfmt", "clippy"]

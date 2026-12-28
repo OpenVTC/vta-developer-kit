@@ -29,7 +29,7 @@ jobs:
           node-version: 22
           cache: npm
       - name: Rust toolchain
-        run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy && rustup default stable
+        run: rustup toolchain install # the version and components in rust-toolchain.toml
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -66,7 +66,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Rust toolchain
-        run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy && rustup default stable
+        run: rustup toolchain install # the version and components in rust-toolchain.toml
       - name: System libraries (the keyring backend links libdbus)
         run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev pkg-config
       - name: Free runner disk
@@ -99,7 +99,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Rust toolchain
-        run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy && rustup default stable
+        run: rustup toolchain install # the version and components in rust-toolchain.toml
       - name: System libraries
         run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev pkg-config
       - name: Free runner disk
