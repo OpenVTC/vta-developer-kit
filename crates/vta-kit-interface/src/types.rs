@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
@@ -66,6 +67,26 @@ pub struct Access {
     pub actions: Vec<Action>,
 }
 
+/// Whether a requesting party is a person or an organization (HCP `requestingParty.type`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PartyType {
+    Person,
+    Organization,
+}
+
+/// The person or organization the application asks for (HCP `requestingParty`). Stated by the application: a provider
+/// marks it as not verified.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RequestingParty {
+    #[serde(rename = "type")]
+    pub kind: PartyType,
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
 /// Where to ask. Only a known VTA in 0.1; the connect scan and one scan add variants.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -81,6 +102,12 @@ pub struct AccessRequest {
     pub label: String,
     pub categories: Vec<String>,
     pub purposes: Vec<String>,
+    /// A sentence for the person about a purpose, by its code. A provider may show its own instead. Unset, the code
+    /// is sent.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub purpose_descriptions: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requesting_party: Option<RequestingParty>,
     pub actions: Vec<Action>,
     #[serde(default)]
     pub grant_type: Option<GrantType>,
@@ -99,6 +126,8 @@ impl AccessRequest {
             label: label.into(),
             categories,
             purposes,
+            purpose_descriptions: BTreeMap::new(),
+            requesting_party: None,
             actions,
             grant_type: None,
         }

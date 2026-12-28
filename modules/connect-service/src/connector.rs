@@ -690,20 +690,22 @@ impl Connector {
             || request.purposes.is_empty()
             || request.actions.is_empty()
             || request.categories.iter().chain(&request.purposes).any(String::is_empty)
+            // A description for a code that is not asked for is a mistake the person would never see.
+            || request
+                .purpose_descriptions
+                .iter()
+                .any(|(code, text)| !request.purposes.contains(code) || text.is_empty())
+            || request
+                .requesting_party
+                .as_ref()
+                .is_some_and(|p| p.id.is_empty() || p.name.as_deref() == Some(""))
         {
             return Err(malformed());
         }
         if request.grant_type == Some(GrantType::Persistent) {
             return Err(HcpError::new(ErrorCode::NotSupported));
         }
-        let payload = json!({
-            "access": [{
-                "type": AUTHORIZATION_TYPE,
-                "actions": request.actions,
-                "categories": request.categories,
-                "purposes": request.purposes.iter().map(|p| json!({ "code": p, "description": p })).collect::<Vec<_>>(),
-            }],
-        });
+        let payload = grant_request(&request);
         let client = self.client_for(&request.target.vta).await?;
         let requested_ms = self.clock.now_ms();
         let status = client.request_access(payload).await.map_err(|e| lib_to_kit(&e))?;
@@ -982,5 +984,47 @@ impl Connector {
         for c in self.clients.lock().await.values() {
             c.shutdown().await;
         }
+    }
+}
+
+/// The `hcp/grants/request` payload for what the application asks.
+fn grant_request(request: &AccessRequest) -> Value {
+    let mut payload = json!({
+        "access": [{
+            "type": AUTHORIZATION_TYPE,
+            "actions": request.actions,
+            "categories": request.categories,
+            "purposes": request.purposes.iter().map(|code| {
+                let description = request.purpose_descriptions.get(code).unwrap_or(code);
+                json!({ "code": code, "description": description })
+            }).collect::<Vec<_>>(),
+        }],
+    });
+    if let Some(party) = &request.requesting_party {
+        payload["requestingParty"] = json!(party);
+    }
+    payload
+}
+
+#[cfg(test)]
+mod grant_request_tests {
+    use super::*;
+
+    #[test]
+    fn the_description_and_the_requesting_party_are_sent_and_optional() {
+        let mut body = json!({ "target": { "vta": "did:example:v" }, "label": "x", "categories": ["profile"],
+            "purposes": ["https://p.example/a"], "actions": ["read"] });
+        let plain = grant_request(&parse(&body).expect("parses"));
+        assert_eq!(plain["access"][0]["purposes"][0]["description"], "https://p.example/a");
+        assert!(plain.get("requestingParty").is_none());
+
+        body["purposeDescriptions"] = json!({ "https://p.example/a": "Fill the enrolment form" });
+        body["requestingParty"] = json!({ "type": "organization", "id": "urn:example:school", "name": "A School" });
+        let full = grant_request(&parse(&body).expect("parses"));
+        assert_eq!(
+            full["access"][0]["purposes"][0]["description"],
+            "Fill the enrolment form"
+        );
+        assert_eq!(full["requestingParty"], body["requestingParty"]);
     }
 }

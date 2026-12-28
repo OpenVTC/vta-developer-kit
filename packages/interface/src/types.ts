@@ -10,12 +10,23 @@ export interface Access {
   actions: Action[];
 }
 
+/** The person or organization the application asks for (HCP `requestingParty`). */
+export interface RequestingParty {
+  type: "person" | "organization";
+  id: string;
+  /** What the person is shown. Stated by the application: a provider marks it as not verified. */
+  name?: string;
+}
+
 export interface AccessRequest {
   /** Only `{ vta }` in 0.1; the connect scan and one scan add variants. */
   target: { vta: string };
   label: string;
   categories: string[];
   purposes: string[];
+  /** A sentence for the person about a purpose, by its code. A provider may show its own instead. Unset, the code is sent. */
+  purposeDescriptions?: Record<string, string>;
+  requestingParty?: RequestingParty;
   actions: Action[];
   /** "temporary" (default). "persistent" is `not-supported` until P2. */
   grantType?: "temporary" | "persistent";

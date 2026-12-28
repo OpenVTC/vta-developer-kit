@@ -57,7 +57,8 @@ number is Keyring's convention and is **not** part of the interface (`spec/vecto
 ## Inputs and outputs
 
 ```
-AccessRequest { target: { vta }, label, categories[], purposes[], actions[], grantType? = "temporary" }
+AccessRequest { target: { vta }, label, categories[], purposes[], actions[], grantType? = "temporary",
+                purposeDescriptions?: { code: text }, requestingParty?: { type, id, name? } }
 QueryRequest  { category?, purpose }
 GetEntry      { ref, purpose }
 QueryResult   { entries: Entry[], directives: Directive[], displayOnly }
@@ -71,6 +72,11 @@ GrantInfo     { grantId, access, expiresAt, directives }     (readGrant)
 Directive     { id, text }
 Event         { type, connection, directive? }               type: "revoked" | "expired" | "renewed" | "directive"
 ```
+
+`purposeDescriptions` gives the person a sentence for a purpose, by its code (a key that is not in `purposes` is
+`malformed-request`); without one the code is sent as the description. `requestingParty` names who the application asks
+for (`type` is `person` or `organization`); a provider shows it as stated by the application, not verified. A provider
+may show its own description of a purpose it has configured.
 
 Times are Unix seconds. **Assumption:** integers, not RFC 3339 strings (see `docs/assumptions.md`, A3).
 

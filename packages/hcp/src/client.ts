@@ -140,15 +140,20 @@ export function requestPayload(request: Omit<AccessRequest, "target">, options: 
     if (request.grantType === "persistent") throw new HcpError("not-supported");
     bad();
   }
+  const descriptions = request.purposeDescriptions ?? {};
+  // A description for a code that is not asked for is a mistake the person would never see.
+  if (typeof descriptions !== "object" || Array.isArray(descriptions)) bad();
+  if (Object.keys(descriptions).some((code) => !request.purposes.includes(code))) bad();
   const payload = {
     access: [
       {
         type: AUTHORIZATION_TYPE,
         actions: request.actions,
         categories: request.categories,
-        purposes: request.purposes.map((code) => ({ code, description: code })),
+        purposes: request.purposes.map((code) => ({ code, description: descriptions[code] ?? code })),
       },
     ],
+    ...(request.requestingParty !== undefined ? { requestingParty: request.requestingParty } : {}),
     ...(options.persistent ? { grantType: "persistent" } : {}),
   };
   if (!requestIsValid(URI.request, payload)) bad();
