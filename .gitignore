@@ -1,0 +1,15 @@
+node_modules/
+dist/
+target/
+*.log
+.vti/
+.env
+.env.*
+*.pem
+*.key
+*.swp
+.DS_Store
+coverage/
+*.tsbuildinfo
+__pycache__/
+*.pyc

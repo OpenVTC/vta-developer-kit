@@ -1,0 +1,65 @@
+# Dependabot version updates. Minor and patch updates arrive as one pull request per ecosystem; a release waits a week
+# before it is proposed (security updates do not). The Rust toolchain is not here: it follows VTI's (rust-toolchain.toml).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "ci(deps)"
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      # Released together, and a 0.x minor may be breaking: kept apart from the routine updates.
+      openvtc:
+        patterns: ["@openvtc/*"]
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  # The two workspaces on the VTI pin: monthly, as each update is a long build. VTI's own crates, and trust-tasks-rs which
+  # must be the version VTI uses, move by hand with the pin (docs/VTI-DEPENDENCIES.md).
+  - package-ecosystem: cargo
+    directories:
+      - /crates/vta-kit-signin
+      - /modules/connect-service
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "chore(deps)"
+    ignore:
+      - dependency-name: "vta-*"
+      - dependency-name: "vti-*"
+      - dependency-name: "trust-tasks-rs"
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]

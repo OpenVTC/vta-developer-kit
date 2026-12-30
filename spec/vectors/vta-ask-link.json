@@ -1,0 +1,129 @@
+{
+  "version": 1,
+  "source": "keyring: trust-tasks/__tests__/vtaAsk.test.ts (release/tessero b18006fad); skew 60 s and a 10 minute lifetime from vtaAskFlow.ts and triggerLink.ts",
+  "accept": [
+    {
+      "name": "a code with a name",
+      "now": 1794053410,
+      "link": "https://link.trustoverip.org/t#_from=did%3Apeer%3A2.Ez6LSqnPsQ1h1ZeJL4T5UojRfbiUMVTqnJ8M3yY9HHriE5tDx.Vz6MknXiLdXEHE9n8JM8x1dmkqucrVVZrYFFZFEoFa1He4FEs&_id=OQyt0-RiESmbfGEqFQ0bpw&_exp=1794053710&_label=Test%20HCP%20site&_type=%2Fvti%2Fflow%2Fvta-ask%2F0.1",
+      "read": {
+        "from": "did:peer:2.Ez6LSqnPsQ1h1ZeJL4T5UojRfbiUMVTqnJ8M3yY9HHriE5tDx.Vz6MknXiLdXEHE9n8JM8x1dmkqucrVVZrYFFZFEoFa1He4FEs",
+        "id": "OQyt0-RiESmbfGEqFQ0bpw",
+        "exp": 1794053710,
+        "label": "Test HCP site"
+      }
+    },
+    {
+      "name": "a code with no name",
+      "now": 1794053410,
+      "link": "https://link.trustoverip.org/t#_from=did%3Apeer%3A2.Ez6LSqnPsQ1h1ZeJL4T5UojRfbiUMVTqnJ8M3yY9HHriE5tDx.Vz6MknXiLdXEHE9n8JM8x1dmkqucrVVZrYFFZFEoFa1He4FEs&_id=OQyt0-RiESmbfGEqFQ0bpw&_exp=1794053710&_type=%2Fvti%2Fflow%2Fvta-ask%2F0.1",
+      "read": {
+        "from": "did:peer:2.Ez6LSqnPsQ1h1ZeJL4T5UojRfbiUMVTqnJ8M3yY9HHriE5tDx.Vz6MknXiLdXEHE9n8JM8x1dmkqucrVVZrYFFZFEoFa1He4FEs",
+        "id": "OQyt0-RiESmbfGEqFQ0bpw",
+        "exp": 1794053710
+      }
+    },
+    {
+      "name": "_c=site: a website's code",
+      "now": 1794053410,
+      "link": "https://link.trustoverip.org/t#_from=did%3Apeer%3A2.Ez6LSqnPsQ1h1ZeJL4T5UojRfbiUMVTqnJ8M3yY9HHriE5tDx.Vz6MknXiLdXEHE9n8JM8x1dmkqucrVVZrYFFZFEoFa1He4FEs&_id=OQyt0-RiESmbfGEqFQ0bpw&_exp=1794053710&_label=Test%20HCP%20site&_type=%2Fvti%2Fflow%2Fvta-ask%2F0.1&_c=site",
+      "read": {
+        "from": "did:peer:2.Ez6LSqnPsQ1h1ZeJL4T5UojRfbiUMVTqnJ8M3yY9HHriE5tDx.Vz6MknXiLdXEHE9n8JM8x1dmkqucrVVZrYFFZFEoFa1He4FEs",
+        "id": "OQyt0-RiESmbfGEqFQ0bpw",
+        "exp": 1794053710,
+        "label": "Test HCP site",
+        "site": true
+      }
+    },
+    {
+      "name": "a one scan code that names the agent",
+      "now": 1794053410,
+      "link": "https://link.trustoverip.org/t#_from=did%3Apeer%3A2.Ez6LSqnPsQ1h1ZeJL4T5UojRfbiUMVTqnJ8M3yY9HHriE5tDx.Vz6MknXiLdXEHE9n8JM8x1dmkqucrVVZrYFFZFEoFa1He4FEs&_id=OQyt0-RiESmbfGEqFQ0bpw&_exp=1794053710&_label=Test%20HCP%20site&_type=%2Fvti%2Fflow%2Fvta-ask%2F0.1&_agent=did%3Akey%3Az6MknXiLdXEHE9n8JM8x1dmkqucrVVZrYFFZFEoFa1He4FEs",
+      "read": {
+        "from": "did:peer:2.Ez6LSqnPsQ1h1ZeJL4T5UojRfbiUMVTqnJ8M3yY9HHriE5tDx.Vz6MknXiLdXEHE9n8JM8x1dmkqucrVVZrYFFZFEoFa1He4FEs",
+        "id": "OQyt0-RiESmbfGEqFQ0bpw",
+        "exp": 1794053710,
+        "label": "Test HCP site",
+        "agent": "did:key:z6MknXiLdXEHE9n8JM8x1dmkqucrVVZrYFFZFEoFa1He4FEs"
+      }
+    },
+    {
+      "name": "expired 59 seconds ago, inside the skew",
+      "now": 1794053769,
+      "link": "https://link.trustoverip.org/t#_from=did%3Apeer%3A2.Ez6LSqnPsQ1h1ZeJL4T5UojRfbiUMVTqnJ8M3yY9HHriE5tDx.Vz6MknXiLdXEHE9n8JM8x1dmkqucrVVZrYFFZFEoFa1He4FEs&_id=OQyt0-RiESmbfGEqFQ0bpw&_exp=1794053710&_label=Test%20HCP%20site&_type=%2Fvti%2Fflow%2Fvta-ask%2F0.1",
+      "read": {
+        "from": "did:peer:2.Ez6LSqnPsQ1h1ZeJL4T5UojRfbiUMVTqnJ8M3yY9HHriE5tDx.Vz6MknXiLdXEHE9n8JM8x1dmkqucrVVZrYFFZFEoFa1He4FEs",
+        "id": "OQyt0-RiESmbfGEqFQ0bpw",
+        "exp": 1794053710,
+        "label": "Test HCP site"
+      }
+    },
+    {
+      "name": "10 minutes plus the skew ahead",
+      "now": 1794053410,
+      "link": "https://link.trustoverip.org/t#_from=did%3Apeer%3A2.Ez6LSqnPsQ1h1ZeJL4T5UojRfbiUMVTqnJ8M3yY9HHriE5tDx.Vz6MknXiLdXEHE9n8JM8x1dmkqucrVVZrYFFZFEoFa1He4FEs&_id=OQyt0-RiESmbfGEqFQ0bpw&_exp=1794054070&_label=Test%20HCP%20site&_type=%2Fvti%2Fflow%2Fvta-ask%2F0.1",
+      "read": {
+        "from": "did:peer:2.Ez6LSqnPsQ1h1ZeJL4T5UojRfbiUMVTqnJ8M3yY9HHriE5tDx.Vz6MknXiLdXEHE9n8JM8x1dmkqucrVVZrYFFZFEoFa1He4FEs",
+        "id": "OQyt0-RiESmbfGEqFQ0bpw",
+        "exp": 1794054070,
+        "label": "Test HCP site"
+      }
+    }
+  ],
+  "refuse": [
+    {
+      "name": "expired (60 seconds past _exp)",
+      "now": 1794053770,
+      "link": "https://link.trustoverip.org/t#_from=did%3Apeer%3A2.Ez6LSqnPsQ1h1ZeJL4T5UojRfbiUMVTqnJ8M3yY9HHriE5tDx.Vz6MknXiLdXEHE9n8JM8x1dmkqucrVVZrYFFZFEoFa1He4FEs&_id=OQyt0-RiESmbfGEqFQ0bpw&_exp=1794053710&_label=Test%20HCP%20site&_type=%2Fvti%2Fflow%2Fvta-ask%2F0.1",
+      "refusal": "expired"
+    },
+    {
+      "name": "claims to live more than 10 minutes",
+      "now": 1794053410,
+      "link": "https://link.trustoverip.org/t#_from=did%3Apeer%3A2.Ez6LSqnPsQ1h1ZeJL4T5UojRfbiUMVTqnJ8M3yY9HHriE5tDx.Vz6MknXiLdXEHE9n8JM8x1dmkqucrVVZrYFFZFEoFa1He4FEs&_id=OQyt0-RiESmbfGEqFQ0bpw&_exp=1794054190&_label=Test%20HCP%20site&_type=%2Fvti%2Fflow%2Fvta-ask%2F0.1",
+      "refusal": "too-far"
+    },
+    {
+      "name": "no expiry",
+      "now": 1794053410,
+      "link": "https://link.trustoverip.org/t#_from=did%3Apeer%3A2.Ez6LSqnPsQ1h1ZeJL4T5UojRfbiUMVTqnJ8M3yY9HHriE5tDx.Vz6MknXiLdXEHE9n8JM8x1dmkqucrVVZrYFFZFEoFa1He4FEs&_id=OQyt0-RiESmbfGEqFQ0bpw&_label=Test%20HCP%20site&_type=%2Fvti%2Fflow%2Fvta-ask%2F0.1",
+      "refusal": "invalid"
+    },
+    {
+      "name": "its sender is not a did:peer",
+      "now": 1794053410,
+      "link": "https://link.trustoverip.org/t#_from=did%3Akey%3Az6MknXiLdXEHE9n8JM8x1dmkqucrVVZrYFFZFEoFa1He4FEs&_id=OQyt0-RiESmbfGEqFQ0bpw&_exp=1794053710&_label=Test%20HCP%20site&_type=%2Fvti%2Fflow%2Fvta-ask%2F0.1",
+      "refusal": "invalid"
+    },
+    {
+      "name": "its one-time id is missing",
+      "now": 1794053410,
+      "link": "https://link.trustoverip.org/t#_from=did%3Apeer%3A2.Ez6LSqnPsQ1h1ZeJL4T5UojRfbiUMVTqnJ8M3yY9HHriE5tDx.Vz6MknXiLdXEHE9n8JM8x1dmkqucrVVZrYFFZFEoFa1He4FEs&_exp=1794053710&_label=Test%20HCP%20site&_type=%2Fvti%2Fflow%2Fvta-ask%2F0.1",
+      "refusal": "invalid"
+    },
+    {
+      "name": "its one-time id is not canonical base64url",
+      "now": 1794053410,
+      "link": "https://link.trustoverip.org/t#_from=did%3Apeer%3A2.Ez6LSqnPsQ1h1ZeJL4T5UojRfbiUMVTqnJ8M3yY9HHriE5tDx.Vz6MknXiLdXEHE9n8JM8x1dmkqucrVVZrYFFZFEoFa1He4FEs&_id=OQyt0-RiESmbfGEqFQ0bpx&_exp=1794053710&_label=Test%20HCP%20site&_type=%2Fvti%2Fflow%2Fvta-ask%2F0.1",
+      "refusal": "invalid"
+    },
+    {
+      "name": "two names",
+      "now": 1794053410,
+      "link": "https://link.trustoverip.org/t#_from=did%3Apeer%3A2.Ez6LSqnPsQ1h1ZeJL4T5UojRfbiUMVTqnJ8M3yY9HHriE5tDx.Vz6MknXiLdXEHE9n8JM8x1dmkqucrVVZrYFFZFEoFa1He4FEs&_id=OQyt0-RiESmbfGEqFQ0bpw&_exp=1794053710&_label=Test%20HCP%20site&_type=%2Fvti%2Fflow%2Fvta-ask%2F0.1&_label=two",
+      "refusal": "invalid"
+    },
+    {
+      "name": "another flow",
+      "now": 1794053410,
+      "link": "https://link.trustoverip.org/t#_from=did%3Apeer%3A2.Ez6LSqnPsQ1h1ZeJL4T5UojRfbiUMVTqnJ8M3yY9HHriE5tDx.Vz6MknXiLdXEHE9n8JM8x1dmkqucrVVZrYFFZFEoFa1He4FEs&_id=OQyt0-RiESmbfGEqFQ0bpw&_exp=1794053710&_label=Test%20HCP%20site&_type=%2Fvti%2Fflow%2Fsign-in%2F0.1",
+      "refusal": "not-a-code"
+    },
+    {
+      "name": "not the links host",
+      "now": 1794053410,
+      "link": "https://link.example.org/t#_from=did%3Apeer%3A2.Ez6LSqnPsQ1h1ZeJL4T5UojRfbiUMVTqnJ8M3yY9HHriE5tDx.Vz6MknXiLdXEHE9n8JM8x1dmkqucrVVZrYFFZFEoFa1He4FEs&_id=OQyt0-RiESmbfGEqFQ0bpw&_exp=1794053710&_label=Test%20HCP%20site&_type=%2Fvti%2Fflow%2Fvta-ask%2F0.1",
+      "refusal": "not-a-code"
+    }
+  ]
+}

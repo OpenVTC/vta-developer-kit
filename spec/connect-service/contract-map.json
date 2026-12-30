@@ -1,0 +1,18 @@
+{
+ "about": "Which cases of spec/contract/cases.json run through the connect service's API, and why the others do not. A harness runs each mapped case with its client over the API and a provider control that drives the fake VTA's control API (spec/connect-service/api.md). 'advance' moves the fake VTA's clock, which the service reads (the test build only).",
+ "run": "all-but-skipped",
+ "skipped": [
+  {
+   "id": "a-wrong-number-reads-as-not-connected",
+   "reason": "A wrong number belongs to the connect scan, which the service does not offer (its target is a VTA the application names). Nothing in the service can end a connection as denied after a number."
+  },
+  {
+   "id": "the-provider-s-rate-limit-carries-retryAfter",
+   "reason": "The Rust library's refusal error does not carry the VTA's retryAfter (S13-6); the service answers rate-limited paths as subject-unavailable. Gap to close in vta-hcp-client."
+  },
+  {
+   "id": "no-output-holds-an-access-token",
+   "reason": "One of its steps makes the provider answer rate-limited, which the service cannot report (the same gap as the retryAfter case above). The same search runs with an invalid-token refusal in the connect-service case `a-token-is-in-no-response`, and over every mapped case by the harness (no log or response holds a token any case issued)."
+  }
+ ]
+}

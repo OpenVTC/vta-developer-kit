@@ -1,0 +1,111 @@
+"""The Python example against the running service and a fake VTA: connect, survive a restart, be revoked."""
+
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import example  # noqa: E402
+from rig import Rig  # noqa: E402
+from vta_connect import ConnectClient, ConnectError  # noqa: E402
+
+
+class Example(unittest.TestCase):
+    def setUp(self):
+        self.rig = Rig()
+        self.addCleanup(self.rig.close)
+        self.client = self.rig.client
+        self.state = Path(tempfile.mkdtemp()) / "connection.json"
+
+    def connect_and_approve(self):
+        conn = self.client.request_access(self.rig.vta_did, "Trip planner", [example.CATEGORY], [example.PURPOSE], ["read", "write"])
+        self.assertEqual(conn["state"], "pending")
+        self.assertEqual(conn["label"], "Trip planner")   # the caller's label, as the interface says
+        self.assertFalse(conn["confirmed"])
+        self.rig.control("decide", {"index": 0, "decision": "approve"})
+        return self.client.wait_for_grant(conn["id"], 10)
+
+    def test_connects_shows_what_arrived_and_waits_for_the_confirm(self):
+        conn = self.connect_and_approve()
+        self.assertEqual(conn["state"], "granted")
+        shown = example.show(self.client, conn)
+        self.assertTrue(shown["displayOnly"])
+        self.assertTrue(shown["entries"])
+        with self.assertRaises(ConnectError) as refused:
+            self.client.create_entry(conn["id"], example.CATEGORY, "x", example.PURPOSE, "k1")
+        self.assertEqual((refused.exception.code, refused.exception.reason), ("not-connected", "unconfirmed"))
+        self.assertEqual(self.rig.state()["writes"], 0)    # nothing reached the VTA
+        self.assertTrue(self.client.confirm(conn["id"])["confirmed"])
+        self.assertFalse(example.show(self.client, conn)["displayOnly"])
+        entry = self.client.create_entry(conn["id"], example.CATEGORY, "Window seat", example.PURPOSE, "k1")
+        self.assertEqual(entry["version"], 1)
+
+    def test_survives_a_restart_of_the_service_and_of_the_application(self):
+        # the application's own flow, with its id kept in a file
+        first = self.client.request_access(self.rig.vta_did, "Trip planner", [example.CATEGORY], [example.PURPOSE])
+        self.state.write_text(json.dumps({"connection": first["id"]}))
+        self.rig.control("decide", {"index": 0, "decision": "approve"})
+        self.client.wait_for_grant(first["id"], 10)
+        self.client.confirm(first["id"])
+        self.rig.restart()                                     # a crash of the service
+        client = ConnectClient(self.rig.base, "test-secret-0123456789-abcdefghij")
+        again = example.resume(client, self.state)            # a new program run, the same id from its file
+        self.assertEqual((again["id"], again["state"], again["confirmed"]), (first["id"], "granted", True))
+        self.assertFalse(example.show(client, again)["displayOnly"])
+        self.assertEqual(self.rig.state()["requests"], 1)      # no second request: the grant came back, not a new one
+
+    def test_a_revocation_ends_it_and_is_told(self):
+        conn = self.connect_and_approve()
+        self.client.confirm(conn["id"])
+        cursor = self.client.subscribe()
+        self.rig.control("revoke", {"index": 0})
+        events, cursor = self.client.events(cursor, 5)
+        self.assertEqual([(e["type"], e["connection"]) for e in events], [("revoked", conn["id"])])
+        with self.assertRaises(ConnectError) as ended:
+            self.client.query(conn["id"], example.PURPOSE)
+        self.assertEqual(ended.exception.code, "revoked")
+        self.assertEqual(self.client.connections()[0]["endedReason"], "revoked")
+
+    def test_a_revocation_while_the_service_was_down_ends_it_after_the_restart(self):
+        conn = self.connect_and_approve()
+        self.client.confirm(conn["id"])
+        self.rig.stop()
+        self.rig.control("revoke", {"index": 0, "wait": False})
+        self.rig.start()
+        client = ConnectClient(self.rig.base, "test-secret-0123456789-abcdefghij")
+        with self.assertRaises(ConnectError) as ended:
+            client.query(conn["id"], example.PURPOSE)
+        self.assertEqual(ended.exception.code, "revoked")
+
+    def test_a_caller_with_no_secret_or_a_wrong_one_is_refused(self):
+        for secret in ("", "not-the-secret-0123456789-abcdef"):
+            bad = ConnectClient(self.rig.base, secret)
+            status, body = bad.send("connections", {}, auth="wrong" if secret else "none")
+            self.assertEqual((status, body["error"]["code"]), (401, "unauthorized"))
+            with self.assertRaises(ConnectError) as e:
+                ConnectClient(self.rig.base, secret).call("connections")
+            self.assertEqual(e.exception.code, "unauthorized")
+
+    def test_the_client_refuses_a_url_that_is_not_loopback(self):
+        for url in ("http://192.0.2.5:7878", "http://example.com", "https://example.com"):
+            with self.assertRaises(ValueError):
+                ConnectClient(url, "s" * 30)
+
+    def test_no_token_is_anywhere_the_application_or_a_log_can_see(self):
+        conn = self.connect_and_approve()
+        self.client.confirm(conn["id"])
+        answers = [json.dumps(x) for x in (self.client.query(conn["id"], example.PURPOSE), self.client.read_grant(conn["id"]),
+                                           self.client.connections(), self.client.get_entry(conn["id"], "hcp-ref-0001", example.PURPOSE))]
+        self.rig.restart()
+        tokens = self.rig.tokens()
+        self.assertEqual(len(tokens), 1)
+        haystack = answers + [self.rig.logs()] + [b.decode("latin-1") for b in self.rig.state_files()]
+        for t in tokens:
+            self.assertTrue(all(t not in h for h in haystack))
+
+
+if __name__ == "__main__":
+    unittest.main()

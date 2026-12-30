@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "source": "dtgwg-trust-tasks-tf examples/hcp-demo-ts SCENARIO.md (origin/main 51283b1a)",
+  "note": "DEMO ONLY keys: each key is 32 bytes of one repeated value. Nothing real may use them. The VID is the did:key of the Ed25519 public key.",
+  "clockStart": "2026-11-25T10:00:00Z",
+  "idScheme": "urn:uuid:00000000-0000-4000-8000-<12 hex digits, sequential from 1>",
+  "parties": [
+    {
+      "name": "provider",
+      "ed25519SeedByte": 17,
+      "vid": "did:key:z6MktULudTtAsAhRegYPiZ6631RV3viv12qd4GQF8z1xB22S"
+    },
+    {
+      "name": "context-client",
+      "ed25519SeedByte": 33,
+      "vid": "did:key:z6MkodJHzY8Bn6PycRu3pon7V3vzfk12nbndWcBz2mxMAsa2"
+    },
+    {
+      "name": "management-client",
+      "ed25519SeedByte": 49,
+      "vid": "did:key:z6MkjJRuJtMxfTErK55eWeV7FQLLxpsvzSUQ3AC6DmdNPFja"
+    }
+  ]
+}

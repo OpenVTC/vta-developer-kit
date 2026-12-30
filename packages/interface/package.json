@@ -1,0 +1,20 @@
+{
+  "name": "@vta-developer-kit/interface",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The SDK interface for native HCP (types, errors, link and number helpers), an in-memory fake, and the contract runner.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "dist/src/index.js",
+  "types": "dist/src/index.d.ts",
+  "exports": {
+    ".": { "types": "./dist/src/index.d.ts", "default": "./dist/src/index.js" },
+    "./fake": { "types": "./dist/src/fake.d.ts", "default": "./dist/src/fake.js" },
+    "./contract": { "types": "./dist/src/contract.d.ts", "default": "./dist/src/contract.js" }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test dist/test/*.test.js"
+  }
+}

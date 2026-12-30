@@ -1,0 +1,937 @@
+{
+ "version": 1,
+ "about": "Language-neutral cases of the connect service's local API (spec/connect-service/api.md). They run over HTTP against a running service and a fake VTA. A step is a call (op, body in `with`, `on` names a connection by the variable a step set with `as`, `auth` good|none|wrong, `method`, `raw` for a body sent as is, `raw_on` to use `on` as the connection id itself), a provider act as in spec/contract/cases.json (plus assertRequests count, revoke with wait false, and revokeQuietly, which revokes and acknowledges nothing), or a service act (stop, start, restart). `$name.path` reads a value an earlier step answered; `$vta` is the fake VTA's DID. `expect` has `status`, `ok` (a subset of the body) or `error` (the code, with `reason` and `message`). The application name the service is configured with is `Test site`. The contract cases of spec/contract/cases.json run through the same API as well, with spec/connect-service/contract-map.json saying which and why.",
+ "constants": {
+  "appName": "Test site"
+ },
+ "cases": [
+  {
+   "id": "a-call-with-no-secret-is-unauthorized",
+   "steps": [
+    {
+     "call": "connections",
+     "auth": "none",
+     "expect": {
+      "status": 401,
+      "error": "unauthorized"
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-call-with-the-wrong-secret-is-unauthorized",
+   "steps": [
+    {
+     "call": "connections",
+     "auth": "wrong",
+     "expect": {
+      "status": 401,
+      "error": "unauthorized"
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-unauthorized-call-does-nothing",
+   "steps": [
+    {
+     "call": "requestAccess",
+     "auth": "wrong",
+     "with": {
+      "target": {
+       "vta": "$vta"
+      },
+      "label": "Anything the caller calls it",
+      "categories": [
+       "travel_preferences"
+      ],
+      "purposes": [
+       "https://purposes.example/travel-booking"
+      ],
+      "actions": [
+       "read"
+      ]
+     },
+     "expect": {
+      "status": 401,
+      "error": "unauthorized"
+     }
+    },
+    {
+     "call": "connections",
+     "expect": {
+      "status": 200,
+      "ok": {
+       "connections": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-get-is-not-allowed",
+   "steps": [
+    {
+     "call": "connections",
+     "method": "GET",
+     "expect": {
+      "status": 405
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-body-that-is-not-json-is-malformed",
+   "steps": [
+    {
+     "call": "query",
+     "raw": "{not json",
+     "expect": {
+      "status": 400,
+      "error": "malformed-request"
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-unknown-operation-is-not-supported",
+   "steps": [
+    {
+     "call": "deleteEverything",
+     "expect": {
+      "status": 501,
+      "error": "not-supported"
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-error-has-the-interfaces-fixed-message",
+   "steps": [
+    {
+     "call": "query",
+     "on": "nope",
+     "raw_on": true,
+     "with": {
+      "purpose": "https://purposes.example/travel-booking"
+     },
+     "expect": {
+      "status": 409,
+      "error": "not-connected",
+      "reason": "unknown-connection",
+      "message": "There is no usable connection."
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-label-is-the-callers-and-a-kept-connection-after-a-restart-has-the-configured-name",
+   "steps": [
+    {
+     "call": "requestAccess",
+     "as": "c1",
+     "with": {
+      "target": {
+       "vta": "$vta"
+      },
+      "label": "Anything the caller calls it",
+      "categories": [
+       "travel_preferences"
+      ],
+      "purposes": [
+       "https://purposes.example/travel-booking"
+      ],
+      "actions": [
+       "read"
+      ]
+     },
+     "expect": {
+      "status": 200,
+      "ok": {
+       "state": "pending",
+       "confirmed": false,
+       "label": "Anything the caller calls it",
+       "vta": "$vta"
+      }
+     }
+    },
+    {
+     "provider": "decide",
+     "on": "c1",
+     "decision": "approve"
+    },
+    {
+     "call": "waitForGrant",
+     "on": "c1",
+     "with": {
+      "timeoutSeconds": 5
+     },
+     "expect": {
+      "ok": {
+       "state": "granted"
+      }
+     }
+    },
+    {
+     "service": "restart"
+    },
+    {
+     "call": "connections",
+     "expect": {
+      "ok": {
+       "connections": [
+        {
+         "id": "$c1.id",
+         "label": "Test site"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "discover-says-where-proof-stops",
+   "steps": [
+    {
+     "call": "discover",
+     "expect": {
+      "status": 200,
+      "ok": {
+       "service": "vta-kit-connect",
+       "proofStopsAt": "service",
+       "application": "Test site",
+       "persistentGrants": false
+      }
+     }
+    },
+    {
+     "call": "discover",
+     "auth": "none",
+     "expect": {
+      "status": 401,
+      "error": "unauthorized"
+     }
+    }
+   ]
+  },
+  {
+   "id": "connections-answers-an-object-with-a-list",
+   "steps": [
+    {
+     "call": "requestAccess",
+     "as": "c1",
+     "with": {
+      "target": {
+       "vta": "$vta"
+      },
+      "label": "Anything the caller calls it",
+      "categories": [
+       "travel_preferences"
+      ],
+      "purposes": [
+       "https://purposes.example/travel-booking"
+      ],
+      "actions": [
+       "read"
+      ]
+     }
+    },
+    {
+     "provider": "decide",
+     "on": "c1",
+     "decision": "approve"
+    },
+    {
+     "call": "waitForGrant",
+     "on": "c1",
+     "with": {
+      "timeoutSeconds": 5
+     },
+     "expect": {
+      "ok": {
+       "state": "granted",
+       "confirmed": false
+      }
+     }
+    },
+    {
+     "call": "connections",
+     "expect": {
+      "status": 200,
+      "ok": {
+       "connections": [
+        {
+         "state": "granted"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "onEvent-starts-a-subscription-with-a-cursor-and-no-events",
+   "steps": [
+    {
+     "call": "onEvent",
+     "as": "s",
+     "expect": {
+      "status": 200,
+      "ok": {
+       "events": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "onEvent-answers-the-events-after-a-cursor",
+   "steps": [
+    {
+     "call": "requestAccess",
+     "as": "c1",
+     "with": {
+      "target": {
+       "vta": "$vta"
+      },
+      "label": "Anything the caller calls it",
+      "categories": [
+       "travel_preferences"
+      ],
+      "purposes": [
+       "https://purposes.example/travel-booking"
+      ],
+      "actions": [
+       "read"
+      ]
+     }
+    },
+    {
+     "provider": "decide",
+     "on": "c1",
+     "decision": "approve"
+    },
+    {
+     "call": "waitForGrant",
+     "on": "c1",
+     "with": {
+      "timeoutSeconds": 5
+     },
+     "expect": {
+      "ok": {
+       "state": "granted",
+       "confirmed": false
+      }
+     }
+    },
+    {
+     "call": "confirm",
+     "on": "c1",
+     "expect": {
+      "ok": {
+       "confirmed": true
+      }
+     }
+    },
+    {
+     "call": "onEvent",
+     "as": "s"
+    },
+    {
+     "provider": "revoke",
+     "on": "c1"
+    },
+    {
+     "call": "onEvent",
+     "with": {
+      "after": "$s.cursor",
+      "waitSeconds": 5
+     },
+     "expect": {
+      "status": 200,
+      "ok": {
+       "events": [
+        {
+         "type": "revoked",
+         "connection": "$c1.id"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-confirmed-connection-is-kept-across-a-restart",
+   "steps": [
+    {
+     "call": "requestAccess",
+     "as": "c1",
+     "with": {
+      "target": {
+       "vta": "$vta"
+      },
+      "label": "Anything the caller calls it",
+      "categories": [
+       "travel_preferences"
+      ],
+      "purposes": [
+       "https://purposes.example/travel-booking"
+      ],
+      "actions": [
+       "read"
+      ]
+     }
+    },
+    {
+     "provider": "decide",
+     "on": "c1",
+     "decision": "approve"
+    },
+    {
+     "call": "waitForGrant",
+     "on": "c1",
+     "with": {
+      "timeoutSeconds": 5
+     },
+     "expect": {
+      "ok": {
+       "state": "granted",
+       "confirmed": false
+      }
+     }
+    },
+    {
+     "call": "confirm",
+     "on": "c1",
+     "expect": {
+      "ok": {
+       "confirmed": true
+      }
+     }
+    },
+    {
+     "service": "restart"
+    },
+    {
+     "call": "connections",
+     "expect": {
+      "status": 200,
+      "ok": {
+       "connections": [
+        {
+         "id": "$c1.id",
+         "state": "granted",
+         "confirmed": true
+        }
+       ]
+      }
+     }
+    },
+    {
+     "call": "query",
+     "on": "c1",
+     "with": {
+      "purpose": "https://purposes.example/travel-booking"
+     },
+     "expect": {
+      "ok": {
+       "displayOnly": false
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-unconfirmed-connection-is-kept-unconfirmed",
+   "steps": [
+    {
+     "call": "requestAccess",
+     "as": "c1",
+     "with": {
+      "target": {
+       "vta": "$vta"
+      },
+      "label": "Anything the caller calls it",
+      "categories": [
+       "travel_preferences"
+      ],
+      "purposes": [
+       "https://purposes.example/travel-booking"
+      ],
+      "actions": [
+       "read"
+      ]
+     }
+    },
+    {
+     "provider": "decide",
+     "on": "c1",
+     "decision": "approve"
+    },
+    {
+     "call": "waitForGrant",
+     "on": "c1",
+     "with": {
+      "timeoutSeconds": 5
+     },
+     "expect": {
+      "ok": {
+       "state": "granted",
+       "confirmed": false
+      }
+     }
+    },
+    {
+     "service": "restart"
+    },
+    {
+     "call": "connections",
+     "expect": {
+      "status": 200,
+      "ok": {
+       "connections": [
+        {
+         "id": "$c1.id",
+         "state": "granted",
+         "confirmed": false
+        }
+       ]
+      }
+     }
+    },
+    {
+     "call": "createEntry",
+     "on": "c1",
+     "with": {
+      "category": "travel_preferences",
+      "value": "x",
+      "purpose": "https://purposes.example/travel-booking",
+      "idempotencyKey": "k1"
+     },
+     "expect": {
+      "error": "not-connected",
+      "reason": "unconfirmed"
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-restart-keeps-the-same-grant-with-no-second-request",
+   "steps": [
+    {
+     "call": "requestAccess",
+     "as": "c1",
+     "with": {
+      "target": {
+       "vta": "$vta"
+      },
+      "label": "Anything the caller calls it",
+      "categories": [
+       "travel_preferences"
+      ],
+      "purposes": [
+       "https://purposes.example/travel-booking"
+      ],
+      "actions": [
+       "read"
+      ]
+     }
+    },
+    {
+     "provider": "decide",
+     "on": "c1",
+     "decision": "approve"
+    },
+    {
+     "call": "waitForGrant",
+     "on": "c1",
+     "with": {
+      "timeoutSeconds": 5
+     },
+     "expect": {
+      "ok": {
+       "state": "granted",
+       "confirmed": false
+      }
+     }
+    },
+    {
+     "call": "confirm",
+     "on": "c1",
+     "expect": {
+      "ok": {
+       "confirmed": true
+      }
+     }
+    },
+    {
+     "service": "restart"
+    },
+    {
+     "call": "readGrant",
+     "on": "c1",
+     "expect": {
+      "ok": {
+       "access": {
+        "categories": [
+         "travel_preferences"
+        ]
+       }
+      }
+     }
+    },
+    {
+     "provider": "assertRequests",
+     "count": 1
+    }
+   ]
+  },
+  {
+   "id": "a-revocation-made-while-the-service-was-down-ends-the-connection",
+   "steps": [
+    {
+     "call": "requestAccess",
+     "as": "c1",
+     "with": {
+      "target": {
+       "vta": "$vta"
+      },
+      "label": "Anything the caller calls it",
+      "categories": [
+       "travel_preferences"
+      ],
+      "purposes": [
+       "https://purposes.example/travel-booking"
+      ],
+      "actions": [
+       "read"
+      ]
+     }
+    },
+    {
+     "provider": "decide",
+     "on": "c1",
+     "decision": "approve"
+    },
+    {
+     "call": "waitForGrant",
+     "on": "c1",
+     "with": {
+      "timeoutSeconds": 5
+     },
+     "expect": {
+      "ok": {
+       "state": "granted",
+       "confirmed": false
+      }
+     }
+    },
+    {
+     "call": "confirm",
+     "on": "c1",
+     "expect": {
+      "ok": {
+       "confirmed": true
+      }
+     }
+    },
+    {
+     "service": "stop"
+    },
+    {
+     "provider": "revoke",
+     "on": "c1",
+     "wait": false
+    },
+    {
+     "service": "start"
+    },
+    {
+     "call": "query",
+     "on": "c1",
+     "with": {
+      "purpose": "https://purposes.example/travel-booking"
+     },
+     "expect": {
+      "error": "revoked"
+     }
+    },
+    {
+     "call": "connections",
+     "expect": {
+      "ok": {
+       "connections": [
+        {
+         "state": "ended",
+         "endedReason": "revoked"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-revocation-made-while-the-service-was-down-is-read-on-the-first-use",
+   "steps": [
+    {
+     "call": "requestAccess",
+     "as": "c1",
+     "with": {
+      "target": {
+       "vta": "$vta"
+      },
+      "label": "Anything the caller calls it",
+      "categories": [
+       "travel_preferences"
+      ],
+      "purposes": [
+       "https://purposes.example/travel-booking"
+      ],
+      "actions": [
+       "read"
+      ]
+     }
+    },
+    {
+     "provider": "decide",
+     "on": "c1",
+     "decision": "approve"
+    },
+    {
+     "call": "waitForGrant",
+     "on": "c1",
+     "with": {
+      "timeoutSeconds": 5
+     },
+     "expect": {
+      "ok": {
+       "state": "granted",
+       "confirmed": false
+      }
+     }
+    },
+    {
+     "call": "confirm",
+     "on": "c1",
+     "expect": {
+      "ok": {
+       "confirmed": true
+      }
+     }
+    },
+    {
+     "service": "stop"
+    },
+    {
+     "provider": "revokeQuietly",
+     "on": "c1"
+    },
+    {
+     "service": "start"
+    },
+    {
+     "call": "readGrant",
+     "on": "c1",
+     "expect": {
+      "error": "revoked"
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-request-still-undecided-is-not-kept-across-a-restart",
+   "steps": [
+    {
+     "call": "requestAccess",
+     "as": "c1",
+     "with": {
+      "target": {
+       "vta": "$vta"
+      },
+      "label": "Anything the caller calls it",
+      "categories": [
+       "travel_preferences"
+      ],
+      "purposes": [
+       "https://purposes.example/travel-booking"
+      ],
+      "actions": [
+       "read"
+      ]
+     }
+    },
+    {
+     "service": "restart"
+    },
+    {
+     "call": "connections",
+     "expect": {
+      "status": 200,
+      "ok": {
+       "connections": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-grant-that-ran-out-while-the-service-was-down-reads-as-expired",
+   "steps": [
+    {
+     "call": "requestAccess",
+     "as": "c1",
+     "with": {
+      "target": {
+       "vta": "$vta"
+      },
+      "label": "Anything the caller calls it",
+      "categories": [
+       "travel_preferences"
+      ],
+      "purposes": [
+       "https://purposes.example/travel-booking"
+      ],
+      "actions": [
+       "read"
+      ]
+     }
+    },
+    {
+     "provider": "decide",
+     "on": "c1",
+     "decision": "approve"
+    },
+    {
+     "call": "waitForGrant",
+     "on": "c1",
+     "with": {
+      "timeoutSeconds": 5
+     },
+     "expect": {
+      "ok": {
+       "state": "granted",
+       "confirmed": false
+      }
+     }
+    },
+    {
+     "call": "confirm",
+     "on": "c1",
+     "expect": {
+      "ok": {
+       "confirmed": true
+      }
+     }
+    },
+    {
+     "service": "stop"
+    },
+    {
+     "provider": "advance",
+     "seconds": 86400
+    },
+    {
+     "service": "start"
+    },
+    {
+     "call": "query",
+     "on": "c1",
+     "with": {
+      "purpose": "https://purposes.example/travel-booking"
+     },
+     "expect": {
+      "error": "expired"
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-token-is-in-no-response",
+   "steps": [
+    {
+     "call": "requestAccess",
+     "as": "c1",
+     "with": {
+      "target": {
+       "vta": "$vta"
+      },
+      "label": "Anything the caller calls it",
+      "categories": [
+       "travel_preferences"
+      ],
+      "purposes": [
+       "https://purposes.example/travel-booking"
+      ],
+      "actions": [
+       "read"
+      ]
+     }
+    },
+    {
+     "provider": "decide",
+     "on": "c1",
+     "decision": "approve"
+    },
+    {
+     "call": "waitForGrant",
+     "on": "c1",
+     "with": {
+      "timeoutSeconds": 5
+     },
+     "expect": {
+      "ok": {
+       "state": "granted",
+       "confirmed": false
+      }
+     }
+    },
+    {
+     "call": "confirm",
+     "on": "c1",
+     "expect": {
+      "ok": {
+       "confirmed": true
+      }
+     }
+    },
+    {
+     "call": "query",
+     "on": "c1",
+     "with": {
+      "purpose": "https://purposes.example/travel-booking"
+     }
+    },
+    {
+     "call": "readGrant",
+     "on": "c1"
+    },
+    {
+     "provider": "failNext",
+     "code": "invalid-token"
+    },
+    {
+     "call": "query",
+     "on": "c1",
+     "with": {
+      "purpose": "https://purposes.example/travel-booking"
+     },
+     "expect": {
+      "error": "invalid-token"
+     }
+    },
+    {
+     "service": "restart"
+    },
+    {
+     "call": "connections"
+    },
+    {
+     "provider": "assertNoToken"
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,17 @@
+# cargo-deny configuration, used by .github/workflows/advisories.yml for the three Rust workspaces.
+# An ignore needs a reason: why the advisory does not apply here, and what lets us drop it.
+
+[graph]
+all-features = true
+
+[advisories]
+version = 2
+# "Unmaintained" notices fail only for crates we depend on directly. For the rest, only the dependent can act.
+unmaintained = "workspace"
+ignore = []
+
+# crates.io, and the one git repository the kit builds on (docs/VTI-DEPENDENCIES.md).
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-git = ["https://github.com/OpenVTC/verifiable-trust-infrastructure"]

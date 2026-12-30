@@ -1,0 +1,29 @@
+# Error codes
+
+The machine-readable list is `spec/errors.json`; the contract cases fail if a code has no case. Codes are kebab-case.
+
+HCP's nine Core errors (HCP 5.5) keep their HCP names. Six are the kit's own (note §3.2).
+
+| Code | Origin | Meaning for the caller | Wire (Trust Task carriage) |
+|---|---|---|---|
+| `malformed-request` | HCP | the input is invalid; fix it | `malformedRequest` |
+| `invalid-token` | HCP | the provider no longer accepts the grant's evidence; the connection has ended as revoked (rule 8) | `hcp:invalidToken` |
+| `scope-denied` | HCP | outside the grant; one fixed message; do not ask again | `permissionDenied` |
+| `idempotency-conflict` | HCP | the key was used with other content | `idConflict` |
+| `version-conflict` | HCP | `expectedVersion` is stale; read the entry again | `hcp:versionConflict` |
+| `credential-invalid` | HCP | a credential in the entry fails verification | `hcp:credentialInvalid` |
+| `subject-unavailable` | HCP | the person's context is not reachable now; retry later | `unavailable` |
+| `rate-limited` | HCP | slow down; `retryAfter` seconds | `unavailable` with `retryAfter` |
+| `unsupported-version` | HCP | the provider does not speak the version | `unsupportedVersion` |
+| `not-supported` | kit | this implementation does not offer it (a persistent grant before P2; `createEntry` on a client without it) | none |
+| `unreachable` | kit | the VTA or its mediator could not be reached | none |
+| `declined` | kit | the person said no | a decline answer |
+| `expired` | kit | the grant, or the undecided request, ran out | local |
+| `revoked` | kit | the person or provider ended the grant | `hcp/grants/revoked`, or `hcp:invalidToken` |
+| `not-connected` | kit | there is no usable connection; `reason` says why | local |
+
+`not-connected` reasons: `pending`, `unconfirmed`, `denied` (a wrong number, or the provider's policy), `relinquished`,
+`unknown-connection`.
+
+Provider-side HCP errors never carry the access token, and neither does any kit error: messages are fixed strings per
+code (see `spec/errors.json`).

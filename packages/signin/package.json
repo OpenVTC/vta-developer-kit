@@ -1,0 +1,32 @@
+{
+  "name": "@vta-developer-kit/signin",
+  "version": "0.0.0",
+  "private": true,
+  "description": "TypeScript sign-in for a service: the auth/oob host with a pluggable record store, the binding and session cookies, the service's DID document and the browser half. No Rust process.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "dist/src/index.js",
+  "types": "dist/src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "default": "./dist/src/index.js"
+    },
+    "./testing": {
+      "types": "./dist/src/testing.d.ts",
+      "default": "./dist/src/testing.js"
+    }
+  },
+  "files": ["dist", "web"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test dist/test/*.test.js web/signin.test.js"
+  },
+  "dependencies": {
+    "@openvtc/rp-sdk": "0.4.0",
+    "@noble/curves": "^2.5.0",
+    "@noble/hashes": "^2.0.0",
+    "@scure/base": "^2.2.0"
+  }
+}

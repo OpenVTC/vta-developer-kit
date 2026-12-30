@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Trip planner (kit demo)</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <section class="site">
+      <h1>Trip planner</h1>
+      <p class="lede">This page is a stand-in for any application. It asks a visitor's VTA for what it needs, shows what arrived, and uses it only after the visitor confirms.</p>
+      <p><button id="connect">Connect my travel preferences</button> <span class="badge" id="phase">idle</span></p>
+      <p id="status" role="status"></p>
+      <div id="review" hidden>
+        <p>This is what arrived. It is shown for display only until you confirm it.</p>
+        <button id="confirm">This is right: use it</button> <button id="reject" class="quiet">Not mine: discard</button>
+      </div>
+      <h2>Your preferences</h2>
+      <ul id="entries"><li class="empty">nothing yet</li></ul>
+      <div id="use" hidden>
+        <label>Add a note <input id="note" maxlength="120"></label>
+        <button id="save">Save to my context</button>
+        <button id="disconnect" class="quiet">Disconnect</button>
+      </div>
+    </section>
+    <aside class="phone">
+      <h2>Simulated phone</h2>
+      <p>No real phone or VTA is involved in this demo. These buttons play the person's side.</p>
+      <p><button id="approve">Approve</button> <button id="decline">Say no</button> <button id="wrong">Wrong number</button></p>
+      <p><button id="revoke">Revoke</button> <button id="later">5 hours later</button></p>
+      <h3>What the page did</h3>
+      <pre id="log"></pre>
+    </aside>
+  </main>
+  <script type="module" src="main.js"></script>
+</body>
+</html>

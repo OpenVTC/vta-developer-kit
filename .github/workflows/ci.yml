@@ -1,0 +1,166 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# A new push to a pull request replaces its running build; runs on main always finish.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Every `uses:` names a full commit SHA with a version comment (scripts/check-workflow-action-pins.sh).
+  action-pins:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check action pins
+        run: bash scripts/check-workflow-action-pins.sh
+
+  # The native core must stand without any module (design note section 3.1, rule 5).
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Delete modules/
+        run: rm -rf modules
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: Rust toolchain
+        run: rustup toolchain install # the version and components in rust-toolchain.toml
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-${{ hashFiles('Cargo.lock') }}
+      - name: Rust format
+        run: cargo fmt --all -- --check
+      - name: Rust clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Rust tests
+        run: cargo test --workspace
+      - name: Install
+        run: npm ci
+      - name: TypeScript typecheck
+        run: npm run typecheck
+      - name: TypeScript tests
+        run: npm test
+
+  # The crates that build on the verifiable-trust-infrastructure (VTI) repository: crates/vta-kit-signin and
+  # modules/connect-service. Their manifests and lock files name one VTI commit (docs/VTI-DEPENDENCIES.md), and `--locked`
+  # builds exactly that: a new release of a dependency cannot change the result, and a stale lock file is an error.
+  vti-dependent:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      # A cold build of the VTI tree with debug info and four jobs got the hosted runner killed ("received a shutdown
+      # signal") while compiling; without debug info and with two jobs the build peaks at about 8 GB of RAM and 4 GB of disk.
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_BUILD_JOBS: "2"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust toolchain
+        run: rustup toolchain install # the version and components in rust-toolchain.toml
+      - name: System libraries (the keyring backend links libdbus)
+        run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev pkg-config
+      - name: Free runner disk
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            crates/vta-kit-signin/target
+          key: cargo-signin-${{ hashFiles('rust-toolchain.toml', 'crates/vta-kit-signin/Cargo.lock') }}
+          restore-keys: cargo-signin-
+      - name: Format
+        working-directory: crates/vta-kit-signin
+        run: cargo fmt --check
+      - name: Clippy
+        working-directory: crates/vta-kit-signin
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Sign-in crate
+        working-directory: crates/vta-kit-signin
+        run: cargo test --locked -- --test-threads=1
+      - name: Browser half of sign-in
+        working-directory: crates/vta-kit-signin
+        run: node --test web/signin.test.js
+
+  # Its own job: the connect service builds the whole VTI client tree, and sharing a runner with the sign-in build
+  # exhausted it.
+  connect-service:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_BUILD_JOBS: "2"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust toolchain
+        run: rustup toolchain install # the version and components in rust-toolchain.toml
+      - name: System libraries
+        run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev pkg-config
+      - name: Free runner disk
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            modules/connect-service/target
+          key: cargo-connect-${{ hashFiles('rust-toolchain.toml', 'modules/connect-service/Cargo.lock') }}
+          restore-keys: cargo-connect-
+      - name: Format
+        working-directory: modules/connect-service
+        run: cargo fmt --check
+      - name: Clippy
+        working-directory: modules/connect-service
+        run: |
+          cargo clippy --locked --all-targets --features fake-vta -- -D warnings
+          cargo clippy --locked -- -D warnings # the build people run has no fake-vta
+      - name: Connect service
+        working-directory: modules/connect-service
+        run: cargo test --locked --features fake-vta
+      # Drives the two binaries the step above built: the service and the fake VTA.
+      - name: Python client
+        working-directory: examples/python-connect
+        run: python3 -m unittest discover -s tests
+
+  # Every commit of a pull request carries a Signed-off-by trailer (Developer Certificate of Origin).
+  dco:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check sign-offs
+        run: |
+          bad=0
+          for c in $(git rev-list --no-merges "origin/${{ github.base_ref }}..HEAD"); do
+            if ! git show -s --format=%B "$c" | grep -qiE '^Signed-off-by: .+ <.+>$'; then
+              echo "missing Signed-off-by: $(git show -s --format='%h %s' "$c")"; bad=1
+            fi
+          done
+          exit $bad

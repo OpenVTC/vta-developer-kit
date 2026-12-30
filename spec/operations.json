@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "operations": [
+    "requestAccess", "waitForGrant", "query", "getEntry", "createEntry", "reviseEntry", "withdrawEntry",
+    "readGrant", "relinquish", "reportSharing", "onEvent", "connections", "confirm"
+  ]
+}

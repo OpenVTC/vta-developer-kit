@@ -1,0 +1,75 @@
+# The lab's real stack: the starter's pinned VTA and mediator images, unmodified, started by the starter's own entrypoint
+# scripts (mounted read-only), under public-looking names that resolve inside this compose network and, for the driver on
+# the host, through the TLS front (Caddy, its own CA). Nothing here edits openvti-starter. Project name: hcplab.
+# Inputs (all set by lab/stack.sh): STARTER (path of openvti-starter), VTA_IMAGE, MEDIATOR_IMAGE, LAB_DIR, VTA_HOST,
+# MEDIATOR_HOST, MEDIATOR_DID, ADMIN_ENV.
+name: hcplab
+services:
+  front:
+    image: ${FRONT_IMAGE}
+    environment:
+      VTA_HOST: "${VTA_HOST}"
+      MEDIATOR_HOST: "${MEDIATOR_HOST}"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - front-data:/data
+    ports:
+      - "127.0.0.1:${FRONT_PORT:-8443}:443"
+    networks:
+      lab:
+        ipv4_address: ${FRONT_IP:-11.77.0.2}
+        aliases: ["${VTA_HOST}", "${MEDIATOR_HOST}"]
+  redis:
+    image: ${REDIS_IMAGE}
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    networks: [lab]
+  mediator:
+    image: ${MEDIATOR_IMAGE}
+    entrypoint: ["/bin/sh", "/mediator-entrypoint.sh"]
+    command: []
+    user: "0:0"
+    depends_on: [redis]
+    environment:
+      MEDIATOR_HOST: "${MEDIATOR_HOST}"
+      REDIS_URL: "redis://redis:6379/"
+      # the mediator resolves did:webvh names that point at the front (a private address): without this it refuses them
+      VTA_ALLOW_PRIVATE_ENDPOINTS: "1"
+      SSL_CERT_FILE: /lab-ca/root.crt
+    volumes:
+      - mediator-data:/conf
+      - ${STARTER}/mediator-entrypoint.sh:/mediator-entrypoint.sh:ro
+      - ${LAB_DIR}/ca:/lab-ca:ro
+    networks: [lab]
+  vta:
+    image: ${VTA_IMAGE}
+    entrypoint: ["/bin/sh", "/vta-entrypoint.sh"]
+    command: []
+    env_file: ${ADMIN_ENV}
+    environment:
+      VTA_ALLOW_PRIVATE_ENDPOINTS: "1"
+      VTA_PORT: "8100"
+      # the 0.100.0 image refuses a plaintext seed unless told this is development (the starter entrypoint predates it)
+      VTA_HARDENED_ALLOW_INSECURE_SEED_BACKEND: "1"
+      PUBLIC_HOST: "${VTA_HOST}"
+      MEDIATOR_DID: "${MEDIATOR_DID}"
+      SSL_CERT_FILE: /lab-ca/root.crt
+      CORS_ORIGINS_TOML: ""
+    ports:
+      - "127.0.0.1:${VTA_PORT:-18100}:8100"
+    volumes:
+      - vta-data:/var/lib/vta
+      - ${STARTER}/vta-entrypoint.sh:/vta-entrypoint.sh:ro
+      - ${LAB_DIR}/ca:/lab-ca:ro
+    networks: [lab]
+networks:
+  # The mediator (0.57.0) refuses to resolve a did:webvh whose host resolves to a private address (HostPolicy::PublicOnly;
+  # VTA_ALLOW_PRIVATE_ENDPOINTS reaches only its did:web resolver). So the lab network uses a routable-looking subnet that
+  # is isolated inside this Docker bridge: the traffic never leaves the host. lab/FINDINGS.md, F-L1.
+  lab:
+    ipam:
+      config:
+        - subnet: ${LAB_SUBNET:-11.77.0.0/24}
+volumes:
+  front-data:
+  mediator-data:
+  vta-data:
