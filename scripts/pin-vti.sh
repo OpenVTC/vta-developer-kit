@@ -6,7 +6,7 @@
 #   scripts/pin-vti.sh --restore                                               put the path dependencies back (git checkout)
 #   scripts/pin-vti.sh --check                                                 list what is path and what is git
 #
-# After a rewrite run `cargo update` (and commit the lock files) in each of crates/vta-kit-signin and modules/connect-service.
+# After a rewrite run `cargo check` in each of crates/vta-kit-signin and modules/connect-service: it moves the lock file; commit it.
 # It rewrites both the path form and an existing git form, so it also moves a pin that is already committed.
 # Revisions must be full or abbreviated commit SHAs, not branch names: a moving branch defeats the pin.
 set -euo pipefail
@@ -43,4 +43,4 @@ sed -i -E \
   -e "s#git = \"[^\"]*\", rev = \"[0-9a-f]+\"#git = \"$url\", rev = \"$connect\"#" \
   modules/connect-service/Cargo.toml
 if grep -n '\.vti/' "${files[@]}"; then echo "some path dependencies were not rewritten" >&2; exit 1; fi
-echo "pinned to $url (oob $oob, connect $connect); now run cargo update in each of the two crates"
+echo "pinned to $url (oob $oob, connect $connect); now run cargo check in each of the two crates and commit the lock files"

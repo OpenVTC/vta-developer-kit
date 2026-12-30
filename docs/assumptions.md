@@ -143,6 +143,17 @@ sends. The fake VTA sends it, which is how the contract's "wrong number" case ru
 number reads as `declined`, not `not-connected`; both end the connection with no grant. Fallback: drop `denied` from the
 interface and from the wrong-number case, or have the VTA's decline carry a machine-readable reason (a spec change).
 
+**S4-2a. A held request asked again stays held only on a passing refusal.** These are `unavailable`, `internalError`,
+`indeterminate` and any refusal marked `retryable: true`. `waitForGrant` fails with `rate-limited` (its `retryAfter`) or
+`subject-unavailable`, and the connection stays `pending`. The next send waits as a renewal does (A14-3): a later `waitForGrant`
+waits within its own `timeoutSeconds` and answers `pending` if that is shorter. Any other refusal ends the connection with
+`denied`: the call that learns it fails with `malformed-request` or `unsupported-version` where the provider said that, otherwise
+with `not-connected` (reason `denied`), and later calls with the latter. `requestAccess` tells the two apart with the same codes
+and leaves no connection behind, but for a `permissionDenied` (S4-2). Reason: a request that can never succeed must not look
+open for good, and the interface has a code for each side, so none is added; `denied` already covers a provider's refusal that is
+not the person's (S4-2). The Rust client has the same rule from its next release (after 0.17). `modules/connect-service` pins an
+earlier one, where any refusal of a held request ends it and reads as `declined`. Fallback: a reason of its own (`refused`).
+
 **S4-3. Legs.** TSP is preferred over DIDComm when the VTA advertises both and the host can open it (as `vta-hcp-client`'s
 `choose_leg`); a mediator is a DID (anything else is not routable). The two wires are tested against the fake VTA with the real
 crypto (sealed TSP frames, authcrypt DIDComm messages) and a function call for the mediator hop. **Only the DIDComm leg has a
@@ -187,13 +198,15 @@ the mediator (`AnswerInbox`) is the host's: **no real inbox is provided**, and `
 
 **S4-9. Time and waiting.** The client takes a `Clock` (`now`, `sleep`, optional `after`); tests use a virtual clock whose
 `sleep` advances it, so `waitForGrant` runs without waiting. `waitForGrant` resubmits at each next step's `retryAfter` (1 s if
-none) until `timeoutSeconds`. A granted connection's expiry is a timer on the real clock and a check on every use. A grant is
+none; after a refusal that passes, S4-2a) until `timeoutSeconds`. A granted connection's expiry is a timer on the real clock and a check on every use. A grant is
 never taken to last more than 24 hours past the time the client saw it, whatever the VTA says. A held request is not expired
 locally: the VTA is asked (S4-2).
 
 **S4-10. Replies are trusted only when checked.** A reply is believed only if its issuer is the VTA's DID, its recipient is
 the client, its thread is the request's, its proof verifies, its type is the request's response, a next step or an error, and
-its payload satisfies the pinned schema (`ajv`). Anything else is reported as `unreachable` (fixed text), and no connection or
+its payload satisfies the pinned schema (`ajv`). An error is taken in any version of `trust-task-error`, and only its `code`
+and `retryAfter` are checked: a newer VTA answers in a newer version, with codes the pinned schema does not list. A code the
+kit does not know is a refusal, `subject-unavailable` with its fixed text. Anything else is reported as `unreachable` (fixed text), and no connection or
 grant comes of it. A reply's `message` and `details` are never copied into an error.
 
 **S4-11. The demo runs headless.** `examples/demo-site/setup.real.js` is the only new source; `app-core.js`, `main.js`,
@@ -580,10 +593,16 @@ changing the interface would change the Rust trait and every fake. A `grantType`
 **A14-2. A renewal refusal reads as `revoked` when the code's last segment mentions `revoked`, otherwise as `expired`.** Reason:
 the interface's `EndedReason` has no "renewal refused"; the Rust `EndReason::RenewalRefused{code}` has no counterpart here, and
 `expired` (`renewalLapsed`, `grantExpired`) and `revoked` are the two meanings the visitor needs. The event is `revoked` or `expired`.
-Any refusal ends the handle, as in Rust. Fallback: add `renewal-refused` to `EndedReason`.
+Only a refusal that says the grant is gone ends the handle: `grantRevoked`, `grantExpired`, `renewalLapsed`, `invalidToken`, or
+`permissionDenied` not marked `retryable` (renew 0.1, "Errors": the id names no grant of this client). The Rust client
+(`vta-hcp-client`) has the same rule and the same waits from its next release (after 0.17); there the call fails with
+`HcpError::PutOff`. Up to 0.17 it ends the handle on any refusal. The check of a restored temporary grant follows the same rule. Fallback: add `renewal-refused` to `EndedReason`.
 
 **A14-3. A renewal that cannot be sent or whose reply does not read leaves the handle as it is.** The call fails `unreachable` (or
-`subject-unavailable` for a next step or a reply with no token) and is retried on the next use. Same as Rust (only a refusal ends).
+`subject-unavailable` for a next step or a reply with no token) and is retried on the next use. Any other refusal (`unavailable`, one marked `retryable`, a code the kit does not know) keeps the
+handle too: the call fails `subject-unavailable`, `rate-limited` or `unsupported-version`, nothing is served, and the client never
+retries by itself. A later use asks the VTA again only once the wait is over: its `retryAfter`, at most an hour, or else 1 second,
+doubling to at most 5 minutes. Calls before that fail the same way without asking.
 
 **A14-4. A persistent grant has no `expiresAt` in `ConnectionInfo`** (the grant's `expiresAt` is null); a persistent grant with a
 string `expiresAt` is ended at it, with no 24 hour cap. Fallback: report a far-future instant.

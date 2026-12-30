@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { HcpError } from "@vta-developer-kit/interface";
 import { createFake } from "@vta-developer-kit/interface/fake";
 
 import { createVisit } from "../app-core.js";
@@ -65,6 +66,64 @@ test("a visit that is declined ends with the declined code", async () => {
   await visit.poll();
   assert.equal(visit.state.phase, "ended");
   assert.equal(visit.state.error.code, "declined");
+});
+
+test("a visit goes on after a failure that passes, on the fake", async () => {
+  const { client, provider } = createFake();
+  let time = 0;
+  const visit = createVisit({ client, vta: "did:web:vta.example.com", onChange: () => {}, now: () => time });
+  await visit.connect();
+  const { id } = visit.state.connection;
+  provider.setReachable(false);
+  await visit.poll();
+  assert.equal(visit.state.phase, "waiting");
+  assert.equal(visit.state.error, null);
+  assert.match(visit.state.note, /^Still waiting/);
+  provider.setReachable(true);
+  provider.decide(id, "approve");
+  time = 1000;
+  await visit.poll();
+  assert.equal(visit.state.phase, "review");
+  assert.equal(visit.state.note, "");
+  assert.equal(visit.state.connection.id, id, "the same request");
+});
+
+/** A client whose request is pending and whose `waitForGrant` fails with `error`. */
+const failing = (error) => {
+  const calls = { count: 0 };
+  const client = {
+    onEvent: () => () => {},
+    requestAccess: async () => ({ id: "c1", state: "pending" }),
+    waitForGrant: async () => {
+      calls.count++;
+      throw Object.assign(new Error("failed"), error);
+    },
+  };
+  return { client, calls };
+};
+
+test("a visit that is put off waits as long as it is told", async () => {
+  const { client, calls } = failing({ code: "rate-limited", retryAfter: 30 });
+  let time = 0;
+  const visit = createVisit({ client, vta: "did:web:vta.example.com", onChange: () => {}, now: () => time });
+  await visit.connect();
+  for (time = 0; time < 60_000; time += 500) await visit.poll();
+  assert.equal(calls.count, 2);
+  assert.equal(visit.state.phase, "waiting");
+});
+
+test("a visit stops at a failure that lasts, and does not say the visitor declined", async () => {
+  for (const error of [{ code: "not-connected", reason: "denied" }, { code: "malformed-request" }, { code: "unsupported-version" }]) {
+    const { client, calls } = failing(error);
+    const visit = createVisit({ client, vta: "did:web:vta.example.com", onChange: () => {} });
+    await visit.connect();
+    await visit.poll();
+    await visit.poll();
+    assert.equal(calls.count, 1);
+    assert.equal(visit.state.phase, "ended");
+    assert.equal(visit.state.error.code, error.code);
+    assert.doesNotMatch(JSON.stringify([visit.state.note, new HcpError(error.code, error).message]), /declin|said no|refused by you/i);
+  }
 });
 
 test("the demo serves its page, its script and the kit's fake, and never its tests", async () => {
