@@ -93,7 +93,8 @@ pub trait Crypto: Send + Sync {
     async fn sign_step(&self, response: &mut Value, proof: StepProof) -> Result<(), String>;
     /// Sign a response document for `authentication`, in place, after sealing its envelope (the door's responses).
     async fn sign_response(&self, response: &mut Value) -> Result<(), AppError>;
-    /// Verify a carried document's proof as received, made for `authentication`. Returns the proven signer DID.
+    /// Verify a document's proof as received, made for `authentication`, and that its signer is the document's `issuer`.
+    /// Returns the proven signer DID; a document that names another issuer, or none, is refused.
     async fn verify_authentication(&self, received: &Value) -> Result<String, AppError>;
     /// Verify the `grant` carried inside `respond` as received, under the relationship its version names
     /// (`assertionMethod` for `grant/0.3` and `0.4`, `authentication` for `grant/0.5`; VTI-KEY-089) and, for an approver

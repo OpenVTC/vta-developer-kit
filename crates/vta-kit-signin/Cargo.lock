@@ -324,9 +324,9 @@ dependencies = [
 
 [[package]]
 name = "affinidi-messaging-delivery"
-version = "0.3.5"
+version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ee2273af523d887b367b57832a62d8cdefab2346b6789e62bad936ab90ae7793"
+checksum = "f999700017f4516cad5c96bb607070696e08955f8608cadffcc20b0626220060"
 dependencies = [
  "affinidi-did-common",
  "affinidi-messaging-core",
@@ -374,9 +374,9 @@ dependencies = [
 
 [[package]]
 name = "affinidi-messaging-sdk"
-version = "0.59.4"
+version = "0.60.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "34c4a895e3591ce89f74b554723630dc87847c29767d0593df194488bf570447"
+checksum = "f6bdd8800e39bd3ac34cde6f190229a772fd91e5badf6ae9a8b7b39980e467ce"
 dependencies = [
  "affinidi-crypto",
  "affinidi-did-authentication",
@@ -537,9 +537,9 @@ dependencies = [
 
 [[package]]
 name = "affinidi-tdk"
-version = "0.61.0"
+version = "0.62.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7a7990e855d905d781c18b104b3f4deb84d05f79be9a0a2a3ed6ba989cd93ff4"
+checksum = "ff3d6dee4379b7a20d02326425ea1473a87b3d619b6ba3a950b36d0987be0654"
 dependencies = [
  "affinidi-crypto",
  "affinidi-data-integrity",
@@ -5051,8 +5051,8 @@ dependencies = [
 
 [[package]]
 name = "vta-sdk"
-version = "0.118.0"
-source = "git+https://github.com/OpenVTC/verifiable-trust-infrastructure?rev=30c92508b3189d0087cbfef9625d80bfd0169e59#30c92508b3189d0087cbfef9625d80bfd0169e59"
+version = "0.122.0"
+source = "git+https://github.com/OpenVTC/verifiable-trust-infrastructure?rev=0f56ced49af907a19ac5e35b9dbd401a045d267d#0f56ced49af907a19ac5e35b9dbd401a045d267d"
 dependencies = [
  "affinidi-crypto",
  "affinidi-data-integrity",
@@ -5077,6 +5077,7 @@ dependencies = [
  "reqwest",
  "serde",
  "serde_json",
+ "serde_json_canonicalizer",
  "sha2 0.11.3",
  "thiserror",
  "tokio",
@@ -5086,13 +5087,14 @@ dependencies = [
  "uuid",
  "vta-signing",
  "vti-specs",
+ "vti-specs-vta",
  "zeroize",
 ]
 
 [[package]]
 name = "vta-signing"
-version = "0.4.0"
-source = "git+https://github.com/OpenVTC/verifiable-trust-infrastructure?rev=30c92508b3189d0087cbfef9625d80bfd0169e59#30c92508b3189d0087cbfef9625d80bfd0169e59"
+version = "0.5.1"
+source = "git+https://github.com/OpenVTC/verifiable-trust-infrastructure?rev=0f56ced49af907a19ac5e35b9dbd401a045d267d#0f56ced49af907a19ac5e35b9dbd401a045d267d"
 dependencies = [
  "base64 0.23.1",
  "ed25519-dalek",
@@ -5107,8 +5109,8 @@ dependencies = [
 
 [[package]]
 name = "vti-common"
-version = "0.94.0"
-source = "git+https://github.com/OpenVTC/verifiable-trust-infrastructure?rev=30c92508b3189d0087cbfef9625d80bfd0169e59#30c92508b3189d0087cbfef9625d80bfd0169e59"
+version = "0.98.0"
+source = "git+https://github.com/OpenVTC/verifiable-trust-infrastructure?rev=0f56ced49af907a19ac5e35b9dbd401a045d267d#0f56ced49af907a19ac5e35b9dbd401a045d267d"
 dependencies = [
  "affinidi-did-resolver-cache-sdk",
  "affinidi-messaging-core",
@@ -5151,8 +5153,8 @@ dependencies = [
 
 [[package]]
 name = "vti-oob-server"
-version = "0.37.0"
-source = "git+https://github.com/OpenVTC/verifiable-trust-infrastructure?rev=30c92508b3189d0087cbfef9625d80bfd0169e59#30c92508b3189d0087cbfef9625d80bfd0169e59"
+version = "0.41.0"
+source = "git+https://github.com/OpenVTC/verifiable-trust-infrastructure?rev=0f56ced49af907a19ac5e35b9dbd401a045d267d#0f56ced49af907a19ac5e35b9dbd401a045d267d"
 dependencies = [
  "affinidi-time",
  "async-trait",
@@ -5176,8 +5178,8 @@ dependencies = [
 
 [[package]]
 name = "vti-specs"
-version = "0.37.0"
-source = "git+https://github.com/OpenVTC/verifiable-trust-infrastructure?rev=30c92508b3189d0087cbfef9625d80bfd0169e59#30c92508b3189d0087cbfef9625d80bfd0169e59"
+version = "0.39.0"
+source = "git+https://github.com/OpenVTC/verifiable-trust-infrastructure?rev=0f56ced49af907a19ac5e35b9dbd401a045d267d#0f56ced49af907a19ac5e35b9dbd401a045d267d"
 dependencies = [
  "trust-tasks-rs",
  "vti-specs-core",
@@ -5186,8 +5188,8 @@ dependencies = [
 
 [[package]]
 name = "vti-specs-core"
-version = "0.18.0"
-source = "git+https://github.com/OpenVTC/verifiable-trust-infrastructure?rev=30c92508b3189d0087cbfef9625d80bfd0169e59#30c92508b3189d0087cbfef9625d80bfd0169e59"
+version = "0.20.0"
+source = "git+https://github.com/OpenVTC/verifiable-trust-infrastructure?rev=0f56ced49af907a19ac5e35b9dbd401a045d267d#0f56ced49af907a19ac5e35b9dbd401a045d267d"
 dependencies = [
  "trust-tasks-build",
  "trust-tasks-rs",
@@ -5195,8 +5197,8 @@ dependencies = [
 
 [[package]]
 name = "vti-specs-vta"
-version = "0.26.0"
-source = "git+https://github.com/OpenVTC/verifiable-trust-infrastructure?rev=30c92508b3189d0087cbfef9625d80bfd0169e59#30c92508b3189d0087cbfef9625d80bfd0169e59"
+version = "0.28.2"
+source = "git+https://github.com/OpenVTC/verifiable-trust-infrastructure?rev=0f56ced49af907a19ac5e35b9dbd401a045d267d#0f56ced49af907a19ac5e35b9dbd401a045d267d"
 dependencies = [
  "trust-tasks-build",
  "trust-tasks-rs",
@@ -5204,8 +5206,8 @@ dependencies = [
 
 [[package]]
 name = "vti-trust-task-server"
-version = "0.40.0"
-source = "git+https://github.com/OpenVTC/verifiable-trust-infrastructure?rev=30c92508b3189d0087cbfef9625d80bfd0169e59#30c92508b3189d0087cbfef9625d80bfd0169e59"
+version = "0.44.0"
+source = "git+https://github.com/OpenVTC/verifiable-trust-infrastructure?rev=0f56ced49af907a19ac5e35b9dbd401a045d267d#0f56ced49af907a19ac5e35b9dbd401a045d267d"
 dependencies = [
  "affinidi-time",
  "async-trait",
