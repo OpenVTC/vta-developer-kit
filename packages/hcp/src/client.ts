@@ -8,6 +8,7 @@ import { ed25519 } from "@noble/curves/ed25519.js";
 import { signerFromPrivateKey, signTrustTask, type Signer } from "@openvtc/trust-tasks-proof";
 import {
   HcpError,
+  type ErrorCode,
   type AccessRequest,
   type ConnectionId,
   type ConnectionInfo,
@@ -43,6 +44,7 @@ import {
   isRevocationCode,
   replyIsValid,
   requestIsValid,
+  saysGrantIsGone,
   toHcpError,
   uuidFrom,
 } from "./tasks.js";
@@ -87,6 +89,11 @@ const DEFAULT_RETRY_SECONDS = 1;
 const MAX_GRANT_SECONDS = 24 * 3600;
 /** A persistent grant's token is renewed when it has less than this left (the Rust client's margin). */
 const RENEW_MARGIN_MS = 60_000;
+/** The wait after a first temporary refusal of a renewal or a check; it doubles with each further one, up to the longest. */
+const RETRY_FIRST_MS = 1_000;
+const RETRY_LONGEST_MS = 5 * 60_000;
+/** The longest wait taken from a VTA's `retryAfter`: a longer one would shut the connection out. */
+const RETRY_AFTER_LONGEST_MS = 60 * 60_000;
 
 type Slot = {
   id: ConnectionId;
@@ -109,6 +116,8 @@ type Slot = {
   persistent?: boolean;
   /** A renewal in flight, so two calls at once renew once. */
   renewing?: Promise<void>;
+  /** The VTA put off a renewal or a check: it is not asked again before `until`, and calls fail with `error` till then. */
+  putOff?: { until: number; times: number; error: ErrorCode };
   /** False for a grant restored from the store until the VTA has answered under it. */
   checked: boolean;
   kept: boolean;
@@ -667,15 +676,18 @@ export class HcpKitClient implements HcpClient {
       s.checked = true;
       return;
     }
+    this.#notPutOff(s);
     const wire = await this.#wireFor(s.vta);
     const reply = await this.#exchange(wire, s.vta, URI.readOwn, { accessToken: s.token?.reveal() ?? "" }, {}, s.token?.reveal());
     if (reply.kind === "error") {
+      if (!saysGrantIsGone(reply.payload)) throw this.#putOff(s, reply.payload);
       // The VTA no longer accepts the grant: a revocation made while the client was down.
       this.#end(s, "revoked", "revoked");
       return;
     }
     if (reply.kind === "response") {
       s.checked = true;
+      delete s.putOff;
       s.grant = (reply.payload["grant"] as Record<string, unknown>) ?? s.grant;
     }
   }
@@ -780,9 +792,9 @@ export class HcpKitClient implements HcpClient {
   }
 
   /**
-   * Renew a kept grant's token (`hcp/grants/renew`, signed by the client's key, no token) and answer it. A refusal ends the
-   * handle: the VTA refuses a renewal only for a grant revoked, expired or past its renewal horizon, and none of those
-   * is retried. A refusal that says `revoked` reads as revoked; the others (`expired`, `renewalLapsed`) read as expired.
+   * Renew a kept grant's token (`hcp/grants/renew`, signed by the client's key, no token) and answer it. A refusal that says
+   * the grant is gone ends the handle: as revoked if it says so, otherwise as expired. Any other refusal fails this call and
+   * keeps the handle; the next use after the wait (`#putOff`) asks again.
    */
   async #renew(s: Slot): Promise<void> {
     if (s.renewing) return s.renewing;
@@ -791,25 +803,55 @@ export class HcpKitClient implements HcpClient {
         this.#end(s, "revoked", "revoked"); // a record with no grant id cannot be renewed
         throw this.#endedError(s);
       }
+      this.#notPutOff(s);
       const wire = await this.#wireFor(s.vta);
       const reply = await this.#exchange(wire, s.vta, URI.renew, { grantId: s.grantId }, {});
       if (s.state !== "granted") throw this.#endedError(s);
       if (reply.kind === "error") {
+        if (!saysGrantIsGone(reply.payload)) throw this.#putOff(s, reply.payload);
         const reason: EndedReason = isRevocationCode(reply.payload) ? "revoked" : "expired";
         this.#end(s, reason, reason);
         throw this.#endedError(s);
       }
-      if (reply.kind === "nextStep") throw new HcpError("subject-unavailable");
+      if (reply.kind === "nextStep") throw this.#putOff(s, { code: "unavailable" });
       const token = reply.payload["accessToken"];
       if (typeof token !== "string") throw new HcpError("subject-unavailable");
       s.token = new Secret(token);
       s.tokenExpiresAt = String(reply.payload["tokenExpiresAt"] ?? "");
+      delete s.putOff;
       this.#keep(s);
     })();
     s.renewing = run.finally(() => {
       delete s.renewing;
     });
     return s.renewing;
+  }
+
+  /**
+   * Note a refusal that does not end the grant, and answer the error for this call. The next attempt waits: for the VTA's
+   * `retryAfter`, or for a time that doubles with each refusal in a row.
+   */
+  #putOff(s: Slot, payload: { code: string; retryAfter?: string }): HcpError {
+    const now = this.#clock.now();
+    const times = (s.putOff?.times ?? 0) + 1;
+    const refusal = toHcpError(payload, now);
+    const wait =
+      refusal.code === "rate-limited" && refusal.retryAfter
+        ? Math.min(refusal.retryAfter * 1000, RETRY_AFTER_LONGEST_MS)
+        : Math.min(RETRY_FIRST_MS * 2 ** Math.min(times - 1, 16), RETRY_LONGEST_MS);
+    // The refusal is of the client's own renewal or check: a code about a request would point the caller at its own call.
+    const error = refusal.code === "rate-limited" || refusal.code === "unsupported-version" ? refusal.code : "subject-unavailable";
+    s.putOff = { until: now + wait, times, error };
+    return this.#putOffError(s.putOff);
+  }
+
+  #putOffError(p: { until: number; error: ErrorCode }): HcpError {
+    return new HcpError(p.error, p.error === "rate-limited" ? { retryAfter: Math.max(0, Math.ceil((p.until - this.#clock.now()) / 1000)) } : {});
+  }
+
+  /** Fail, without asking the VTA, while it has put this connection off. */
+  #notPutOff(s: Slot): void {
+    if (s.putOff && this.#clock.now() < s.putOff.until) throw this.#putOffError(s.putOff);
   }
 
   #keep(s: Slot): void {

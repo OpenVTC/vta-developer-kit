@@ -152,9 +152,20 @@ export function errorCodeOf(payload: { code: string; retryAfter?: string }): Err
   }
 }
 
-/** Whether a renewal refusal says the grant was revoked (otherwise it ran out: `expired`, `renewalLapsed`). */
+/** Whether a refusal says the grant was revoked (otherwise it ran out: `grantExpired`, `renewalLapsed`). */
 export function isRevocationCode(payload: { code: string }): boolean {
-  return /revoked/i.test(tail(payload.code));
+  return /revoked/i.test(tail(payload.code)) || isInvalidToken(payload);
+}
+/**
+ * Whether a refusal of a renewal, or of the check of a restored grant, says the grant is gone: revoked, run out, or none of
+ * this client's. Every other refusal, `unavailable`, one marked `retryable` and a code the kit does not know among them, is
+ * about this attempt and says nothing about the grant.
+ */
+export function saysGrantIsGone(payload: { code: string; retryable?: unknown }): boolean {
+  if (isRevocationCode(payload)) return true;
+  const code = tail(payload.code);
+  if (code === "grantExpired" || code === "renewalLapsed") return true;
+  return code === "permissionDenied" && payload.retryable !== true;
 }
 export function isInvalidToken(payload: { code: string }): boolean {
   return tail(payload.code) === "invalidToken";
