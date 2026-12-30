@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import urllib.error
@@ -9,6 +10,8 @@ import urllib.request
 from typing import Any, Iterable, Optional
 
 DEFAULT_TIMEOUT = 60.0
+# How much longer than a long poll's own wait the HTTP call allows the service to answer.
+WAIT_MARGIN = 15.0
 
 
 class ConnectError(Exception):
@@ -86,17 +89,24 @@ class ConnectClient:
                 status, text = e.code, e.read()
         except urllib.error.URLError as e:
             raise ConnectError("unreachable", f"the connect service is not reachable: {e.reason}") from None
+        except (OSError, http.client.HTTPException) as e:
+            # A read that times out or a dropped connection is not a URLError.
+            raise ConnectError("unreachable", f"the connect service did not answer: {type(e).__name__}") from None
         try:
             return status, json.loads(text) if text else None
         except ValueError:
             return status, None
 
-    def call(self, op: str, body: Optional[dict] = None) -> Any:
+    def call(self, op: str, body: Optional[dict] = None, *, timeout: Optional[float] = None) -> Any:
         """One operation: the result, or a `ConnectError`."""
-        status, answer = self.send(op, body)
+        status, answer = self.send(op, body, timeout=timeout)
         if status != 200:
             raise _error_of(status, answer)
         return answer
+
+    def _long_poll(self, wait_seconds: int) -> float:
+        """The HTTP timeout for a call the service holds open for up to `wait_seconds`."""
+        return max(self._timeout, wait_seconds + WAIT_MARGIN)
 
     # ── The interface ───────────────────────────────────────────────────────
 
@@ -108,7 +118,8 @@ class ConnectClient:
 
     def wait_for_grant(self, connection: str, timeout_seconds: int = 30) -> dict:
         """Wait for the person's decision. Still `pending` when they have not decided: call again."""
-        return self.call("waitForGrant", {"connection": connection, "timeoutSeconds": timeout_seconds})
+        return self.call("waitForGrant", {"connection": connection, "timeoutSeconds": timeout_seconds},
+                         timeout=self._long_poll(timeout_seconds))
 
     def query(self, connection: str, purpose: str, category: Optional[str] = None) -> dict:
         body: dict = {"connection": connection, "purpose": purpose}
@@ -155,5 +166,6 @@ class ConnectClient:
 
     def events(self, after: int, wait_seconds: int = 0) -> "tuple[list[dict], int]":
         """The events after `after` (waiting up to `wait_seconds` for one), and the cursor to ask from next."""
-        out = self.call("onEvent", {"after": after, "waitSeconds": wait_seconds})
+        out = self.call("onEvent", {"after": after, "waitSeconds": wait_seconds},
+                        timeout=self._long_poll(wait_seconds))
         return out["events"], out["cursor"]
