@@ -1,0 +1,40 @@
+# The connect service beside an application in another container. The service listens on loopback only, so it joins
+# the application's network namespace (`network_mode: "service:app"`): 127.0.0.1 is then the same in both, and nothing
+# else on any network can reach it. Publish the application's ports on `app`.
+#
+#   examples/python-connect/build-wheel.sh
+#   cd examples/python-connect/compose
+#   mkdir -m 700 secret && head -c 32 /dev/urandom | base64 > secret/connect && chmod 444 secret/connect
+#   docker compose up -d --build
+#   docker compose exec app python3 example.py connect <vta-did>
+#
+# The secret is readable by the containers' user (uid 10001); the 0700 directory keeps other users of the host out.
+services:
+  app:
+    build: {context: .., dockerfile: compose/Dockerfile}
+    image: vta-kit-connect-example
+    command: ["sleep", "infinity"]   # your application's command here
+    environment:
+      VTA_CONNECT_URL: http://127.0.0.1:7878
+      VTA_CONNECT_SECRET_FILE: /run/secrets/connect
+    secrets: [connect]
+
+  connect:
+    image: vta-kit-connect-example
+    network_mode: "service:app"
+    depends_on:
+      app:
+        condition: service_started
+        restart: true                # a recreated app has a new namespace: the service must join it
+    command: ["vta-kit-connect", "--app-name", "Trip planner", "--state-dir", "/var/lib/connect",
+              "--secret-file", "/run/secrets/connect"]
+    secrets: [connect]
+    volumes: ["connect-state:/var/lib/connect"]   # sealed identities and grants: keep it, or connections are lost
+    restart: unless-stopped
+
+secrets:
+  connect:
+    file: ./secret/connect
+
+volumes:
+  connect-state:
