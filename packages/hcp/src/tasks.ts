@@ -167,6 +167,26 @@ export function saysGrantIsGone(payload: { code: string; retryable?: unknown }):
   if (code === "grantExpired" || code === "renewalLapsed") return true;
   return code === "permissionDenied" && payload.retryable !== true;
 }
+/**
+ * Whether a refusal of a held request asked again leaves it held: the provider could not answer (`unavailable`,
+ * `internalError`, `indeterminate`: the framework's codes for a failure on its own side), or says to ask again. Every other
+ * one ends it, a code the kit does not know among them: no grant exists yet, and a request that can never succeed must not
+ * look open for good.
+ */
+export function keepsHeldRequest(payload: { code: string; retryable?: unknown }): boolean {
+  return payload.retryable === true || ["unavailable", "internalError", "indeterminate"].includes(tail(payload.code));
+}
+/**
+ * What the caller reads of a request's refusal that is not the person's: `rate-limited` or `subject-unavailable` when it
+ * passes (`keepsHeldRequest`); otherwise `malformed-request` or `unsupported-version` where the provider said that, and
+ * `not-connected` (reason `denied`) for the rest.
+ */
+export function requestRefusal(payload: { code: string; retryable?: unknown; retryAfter?: string }, nowMs: number): HcpError {
+  const error = toHcpError(payload, nowMs);
+  if (keepsHeldRequest(payload)) return error.code === "rate-limited" ? error : new HcpError("subject-unavailable");
+  if (error.code === "malformed-request" || error.code === "unsupported-version") return error;
+  return new HcpError("not-connected", { reason: "denied" });
+}
 export function isInvalidToken(payload: { code: string }): boolean {
   return tail(payload.code) === "invalidToken";
 }
