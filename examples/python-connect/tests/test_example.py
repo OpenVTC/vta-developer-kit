@@ -1,5 +1,7 @@
 """The Python example against the running service and a fake VTA: connect, survive a restart, be revoked."""
 
+import contextlib
+import io
 import json
 import sys
 import tempfile
@@ -42,6 +44,28 @@ class Example(unittest.TestCase):
         self.assertFalse(example.show(self.client, conn)["displayOnly"])
         entry = self.client.create_entry(conn["id"], example.CATEGORY, "Window seat", example.PURPOSE, "k1")
         self.assertEqual(entry["version"], 1)
+
+    def test_goes_on_waiting_while_the_vta_cannot_be_reached(self):
+        pauses, asked = [], []
+        real = self.client.wait_for_grant
+
+        def wait_for_grant(connection, timeout_seconds=30):
+            if not asked:
+                self.rig.control("setReachable", {"value": False})   # goes away while the person decides
+            asked.append(connection)
+            return real(connection, timeout_seconds)
+
+        def sleep(seconds):
+            pauses.append(seconds)
+            if len(pauses) == 2:
+                self.rig.control("setReachable", {"value": True})
+                self.rig.control("decide", {"index": 0, "decision": "approve"})
+
+        self.client.wait_for_grant = wait_for_grant
+        conn = example.connect(self.client, self.rig.vta_did, self.state, 10, sleep=sleep)
+        self.assertEqual((conn["state"], pauses), ("granted", [1, 2]))
+        self.assertEqual(set(asked), {conn["id"]})             # the same request all along
+        self.assertEqual(self.rig.state()["requests"], 1)
 
     def test_survives_a_restart_of_the_service_and_of_the_application(self):
         # the application's own flow, with its id kept in a file
@@ -105,6 +129,49 @@ class Example(unittest.TestCase):
         haystack = answers + [self.rig.logs()] + [b.decode("latin-1") for b in self.rig.state_files()]
         for t in tokens:
             self.assertTrue(all(t not in h for h in haystack))
+
+
+class Answers:
+    """A client whose `wait_for_grant` gives these answers in turn, the last one again and again."""
+
+    def __init__(self, *answers):
+        self.answers = list(answers)
+
+    def request_access(self, *_):
+        return {"id": "c1", "state": "pending"}
+
+    def wait_for_grant(self, *_):
+        answer = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+
+class Waiting(unittest.TestCase):
+    def connect(self, *answers):
+        self.pauses = []
+        state = Path(tempfile.mkdtemp()) / "connection.json"
+        with contextlib.redirect_stderr(io.StringIO()):
+            return example.connect(Answers(*answers), "did:web:vta.example.com", state, sleep=self.pauses.append)
+
+    def test_waits_as_told_and_longer_each_time_when_not_told(self):
+        busy, granted = ConnectError("subject-unavailable"), {"id": "c1", "state": "granted"}
+        self.assertEqual(self.connect(ConnectError("rate-limited", retry_after=40), busy, busy, granted), granted)
+        self.assertEqual(self.pauses, [40, 2, 4])
+        self.connect(busy, busy, {"id": "c1", "state": "pending"}, busy, granted)
+        self.assertEqual(self.pauses, [1, 2, 1])               # an answer starts the count again
+
+    def test_stops_at_once_on_a_failure_that_lasts(self):
+        for code, reason in (("not-connected", "denied"), ("malformed-request", None), ("unsupported-version", None),
+                             ("declined", None), ("expired", None), ("unauthorized", None)):
+            with self.assertRaises(ConnectError) as ended:
+                self.connect(ConnectError(code, reason=reason))
+            self.assertEqual((ended.exception.code, self.pauses), (code, []))
+
+    def test_does_not_wait_for_ever(self):
+        with self.assertRaises(ConnectError):
+            self.connect(ConnectError("unreachable"))
+        self.assertTrue(600 <= sum(self.pauses) < 700, self.pauses)
 
 
 if __name__ == "__main__":

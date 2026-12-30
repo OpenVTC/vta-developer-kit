@@ -15,8 +15,9 @@ The kit was exercised against a real VTA, VTC and mediator in `lab/` (docker, no
 | VTI source | `main` at `62fbf618` |
 
 The Rust crates in this repository (`crates/vta-kit-signin`, `modules/connect-service`) build on VTI `main` at the commit
-pinned in their `Cargo.toml` files (`docs/VTI-DEPENDENCIES.md`). That is a different, older commit than the one the lab ran
-on. Treat the lab versions above as the tested combination for a real stack.
+pinned in their `Cargo.toml` files (`docs/VTI-DEPENDENCIES.md`). That is a newer commit than the one the lab ran
+on (116 commits later), and the kit has not been run against a live VTA built from it. Treat the lab versions above as the
+tested combination for a real stack.
 
 At level 1 and level 2 key assurance the lab passed 15 cases, failed 0 and did not run 5 on the versions above (same result
 as the first level-2 run on mediator 0.57.0).

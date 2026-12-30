@@ -41,6 +41,7 @@ export const URI = {
   /** The earlier fetch, which the Rust client still pins; read and answered in its own version. */
   fetchRequestV01: fetchRequest01.TYPE_URI,
   issued: issued.TYPE_URI,
+  /** The version the kit sends. To read one, use `isErrorType`. */
   error: taskError.TYPE_URI,
   nextStep: nextStep.TYPE_URI,
 } as const;
@@ -57,7 +58,6 @@ const REPLY_SCHEMAS: Record<string, object> = {
   [relinquish.RESPONSE_TYPE_URI]: relinquish.RESPONSE_PAYLOAD_SCHEMA,
   [renew.RESPONSE_TYPE_URI]: renew.RESPONSE_PAYLOAD_SCHEMA,
   [sharesReport.RESPONSE_TYPE_URI]: sharesReport.RESPONSE_PAYLOAD_SCHEMA,
-  [taskError.TYPE_URI]: taskError.PAYLOAD_SCHEMA,
   [nextStep.TYPE_URI]: nextStep.PAYLOAD_SCHEMA,
 };
 const REQUEST_SCHEMAS: Record<string, object> = {
@@ -93,8 +93,29 @@ export function requestIsValid(type: string, payload: unknown): boolean {
   return schema !== undefined && valid(schema, payload);
 }
 
-/** Whether a reply's payload satisfies the schema for its type. Unknown types are not valid. */
+const ERROR_FAMILY = taskError.TYPE_URI.slice(0, taskError.TYPE_URI.lastIndexOf("/") + 1);
+
+/**
+ * Whether a Type URI is `trust-task-error`, in any version. A VTA answers in the version it was built with, and a version
+ * the kit does not know is still a refusal.
+ */
+export function isErrorType(type: unknown): boolean {
+  return typeof type === "string" && type.startsWith(ERROR_FAMILY) && /^\d+\.\d+$/.test(type.slice(ERROR_FAMILY.length));
+}
+
+/**
+ * Whether an error's payload holds what the kit reads, whatever its version: a `code`, and a `retryAfter` that is text if
+ * there is one. A pinned schema would refuse the codes and members that later versions add.
+ */
+function errorIsReadable(payload: unknown): boolean {
+  if (typeof payload !== "object" || payload === null || Array.isArray(payload)) return false;
+  const { code, retryAfter } = payload as { code?: unknown; retryAfter?: unknown };
+  return typeof code === "string" && code !== "" && (retryAfter === undefined || typeof retryAfter === "string");
+}
+
+/** Whether a reply's payload satisfies the schema for its type; an error only has to be readable. Unknown types are not valid. */
 export function replyIsValid(type: string, payload: unknown): boolean {
+  if (isErrorType(type)) return errorIsReadable(payload);
   const schema = REPLY_SCHEMAS[type];
   return schema !== undefined && valid(schema, payload);
 }
@@ -115,6 +136,7 @@ export function errorCodeOf(payload: { code: string; retryAfter?: string }): Err
       return "scope-denied";
     case "idConflict":
     case "idempotencyConflict":
+    case "idempotencyKeyReused":
       return "idempotency-conflict";
     case "versionConflict":
       return "version-conflict";
@@ -130,9 +152,40 @@ export function errorCodeOf(payload: { code: string; retryAfter?: string }): Err
   }
 }
 
-/** Whether a renewal refusal says the grant was revoked (otherwise it ran out: `expired`, `renewalLapsed`). */
+/** Whether a refusal says the grant was revoked (otherwise it ran out: `grantExpired`, `renewalLapsed`). */
 export function isRevocationCode(payload: { code: string }): boolean {
-  return /revoked/i.test(tail(payload.code));
+  return /revoked/i.test(tail(payload.code)) || isInvalidToken(payload);
+}
+/**
+ * Whether a refusal of a renewal, or of the check of a restored grant, says the grant is gone: revoked, run out, or none of
+ * this client's. Every other refusal, `unavailable`, one marked `retryable` and a code the kit does not know among them, is
+ * about this attempt and says nothing about the grant.
+ */
+export function saysGrantIsGone(payload: { code: string; retryable?: unknown }): boolean {
+  if (isRevocationCode(payload)) return true;
+  const code = tail(payload.code);
+  if (code === "grantExpired" || code === "renewalLapsed") return true;
+  return code === "permissionDenied" && payload.retryable !== true;
+}
+/**
+ * Whether a refusal of a held request asked again leaves it held: the provider could not answer (`unavailable`,
+ * `internalError`, `indeterminate`: the framework's codes for a failure on its own side), or says to ask again. Every other
+ * one ends it, a code the kit does not know among them: no grant exists yet, and a request that can never succeed must not
+ * look open for good.
+ */
+export function keepsHeldRequest(payload: { code: string; retryable?: unknown }): boolean {
+  return payload.retryable === true || ["unavailable", "internalError", "indeterminate"].includes(tail(payload.code));
+}
+/**
+ * What the caller reads of a request's refusal that is not the person's: `rate-limited` or `subject-unavailable` when it
+ * passes (`keepsHeldRequest`); otherwise `malformed-request` or `unsupported-version` where the provider said that, and
+ * `not-connected` (reason `denied`) for the rest.
+ */
+export function requestRefusal(payload: { code: string; retryable?: unknown; retryAfter?: string }, nowMs: number): HcpError {
+  const error = toHcpError(payload, nowMs);
+  if (keepsHeldRequest(payload)) return error.code === "rate-limited" ? error : new HcpError("subject-unavailable");
+  if (error.code === "malformed-request" || error.code === "unsupported-version") return error;
+  return new HcpError("not-connected", { reason: "denied" });
 }
 export function isInvalidToken(payload: { code: string }): boolean {
   return tail(payload.code) === "invalidToken";
