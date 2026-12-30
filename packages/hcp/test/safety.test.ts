@@ -72,7 +72,7 @@ test("a VTA that puts the token in an error's text does not get it into the call
   const real = kit.vta.handle.bind(kit.vta);
   kit.vta.handle = async (doc: Doc) => {
     const r = await real(doc);
-    if (r.type.endsWith("trust-task-error/0.6")) {
+    if (r.type.includes("/trust-task-error/")) {
       const { proof: _proof, ...rest } = r;
       const payload = { ...(r.payload as object), message: `bad token ${token}`, details: { echoed: token } };
       return signTrustTask({ ...rest, payload } as Doc, kit.vta.signer, { created: new Date(kit.clock.now()) }) as Doc;
@@ -171,4 +171,65 @@ test("the reply's proof is checked against the key in the VTA's own document", a
   // The impostor's TSP keys are used to carry the frame, so the transport opens; the proof then fails against the real key.
   await assert.rejects(client.requestAccess({ ...REQUEST, target: { vta: real.did } }), (e: { code?: string }) => e.code === "unreachable");
   assert.equal(client.connections().length, 0);
+});
+
+const ERROR = "https://trusttasks.org/spec/trust-task-error";
+
+/** A granted connection whose VTA then answers every call with an error of `type` and `payload`. */
+async function answeredWith(type: string, payload: (sent: Doc) => object): Promise<{ query: () => Promise<unknown>; token: string }> {
+  const { kit, id } = await granted();
+  const real = kit.vta.handle.bind(kit.vta);
+  kit.vta.handle = async (doc: Doc) => {
+    const { proof: _proof, ...rest } = await real(doc);
+    return signTrustTask({ ...rest, type, payload: payload(doc) } as Doc, kit.vta.signer, { created: new Date(kit.clock.now()) }) as Doc;
+  };
+  return { query: () => kit.client.query(id, QUERY), token: kit.vta.issuedTokens()[0] as string };
+}
+
+for (const version of ["0.1", "0.6", "0.7", "0.8", "1.0", "12.34"]) {
+  test(`a refusal in trust-task-error/${version} is read as the refusal it is`, async () => {
+    const refusal = (code: string, extra: object = {}) => (sent: Doc) => ({ code, message: "No.", retryable: false, inResponseTo: { typeUri: sent.type, id: sent.id }, ...extra });
+    const cases: [string, object, string][] = [
+      ["permissionDenied", {}, "scope-denied"],
+      ["hcp:versionConflict", {}, "version-conflict"],
+      ["unavailable", { retryable: true, retryAfter: "2099-01-01T00:00:00Z" }, "rate-limited"],
+      ["idempotencyKeyReused", {}, "idempotency-conflict"],
+      ["idempotencyOutcomeUnknown", {}, "subject-unavailable"],
+      ["aCodeOfALaterVersion", { aMemberOfALaterVersion: true }, "subject-unavailable"],
+    ];
+    for (const [wire, extra, code] of cases) {
+      const { query } = await answeredWith(`${ERROR}/${version}`, refusal(wire, extra));
+      await assert.rejects(query(), (e: { code?: string; message?: string }) => e.code === code && !!e.message, `${wire} reads as ${code}`);
+    }
+  });
+}
+
+test("a code the kit does not know is a refusal with the kit's text, and nothing the VTA wrote is in it", async () => {
+  const { query, token } = await answeredWith(`${ERROR}/0.9`, () => ({ code: "later:unknown", message: "VTA text", retryable: false, details: { note: "VTA text" } }));
+  await assert.rejects(query(), (e: Error & { code?: string }) => {
+    assert.equal(e.code, "subject-unavailable");
+    assert.equal(e.message, "The person's context is not available now.");
+    const all = inspect(e, { depth: 8, showHidden: true }) + JSON.stringify(e);
+    assert.ok(!all.includes("VTA text") && !all.includes(token));
+    return true;
+  });
+});
+
+test("a type that only resembles trust-task-error, or an error with no readable code, is not believed", async () => {
+  const ok = { code: "permissionDenied", retryable: false };
+  const cases: [string, object][] = [
+    ["https://elsewhere.example/spec/trust-task-error/0.7", ok],
+    ["https://trusttasks.org/spec/trust-task-error-extra/0.7", ok],
+    [`${ERROR}/`, ok],
+    [`${ERROR}/0.7/more`, ok],
+    [`${ERROR}/0.7#response`, ok],
+    [`${ERROR}/0.7`, { retryable: false }],
+    [`${ERROR}/0.7`, { ...ok, code: 7 }],
+    [`${ERROR}/0.7`, { ...ok, code: "" }],
+    [`${ERROR}/0.7`, { ...ok, retryAfter: 5 }],
+  ];
+  for (const [type, payload] of cases) {
+    const { query } = await answeredWith(type, () => payload);
+    await assert.rejects(query(), (e: { code?: string }) => e.code === "unreachable", `${type} ${JSON.stringify(payload)}`);
+  }
 });

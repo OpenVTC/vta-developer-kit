@@ -37,6 +37,7 @@ import {
   ENTRY_SCHEMA,
   GENERAL_CONTEXT_PROFILE,
   URI,
+  isErrorType,
   isInvalidToken,
   isPermissionDenied,
   isRevocationCode,
@@ -922,12 +923,12 @@ export class HcpKitClient implements HcpClient {
     if (reply.threadId !== sent.threadId) return false;
     if (!(await verifyProof(reply, vtaDid, (d) => this.#cfg.resolveDid(d), this.#clock.now))) return false;
     const isResponse = reply.type === `${type}#response`;
-    if (!isResponse && reply.type !== URI.error && reply.type !== URI.nextStep) return false;
+    if (!isResponse && !isErrorType(reply.type) && reply.type !== URI.nextStep) return false;
     return replyIsValid(reply.type, reply.payload);
   }
 
   #classify(reply: Doc, type: string): Reply {
-    if (reply.type === URI.error) return { kind: "error" as const, payload: reply.payload as { code: string; retryAfter?: string; details?: unknown } };
+    if (isErrorType(reply.type)) return { kind: "error" as const, payload: reply.payload as { code: string; retryAfter?: string; details?: unknown } };
     if (reply.type === URI.nextStep) {
       const hint = (reply.payload?.expects?.[0]?.hint ?? {}) as { retryAfter?: number };
       const seconds = typeof hint.retryAfter === "number" && hint.retryAfter >= 0 ? hint.retryAfter : DEFAULT_RETRY_SECONDS;

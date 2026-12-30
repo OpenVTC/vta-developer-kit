@@ -193,7 +193,9 @@ locally: the VTA is asked (S4-2).
 
 **S4-10. Replies are trusted only when checked.** A reply is believed only if its issuer is the VTA's DID, its recipient is
 the client, its thread is the request's, its proof verifies, its type is the request's response, a next step or an error, and
-its payload satisfies the pinned schema (`ajv`). Anything else is reported as `unreachable` (fixed text), and no connection or
+its payload satisfies the pinned schema (`ajv`). An error is taken in any version of `trust-task-error`, and only its `code`
+and `retryAfter` are checked: a newer VTA answers in a newer version, with codes the pinned schema does not list. A code the
+kit does not know is a refusal, `subject-unavailable` with its fixed text. Anything else is reported as `unreachable` (fixed text), and no connection or
 grant comes of it. A reply's `message` and `details` are never copied into an error.
 
 **S4-11. The demo runs headless.** `examples/demo-site/setup.real.js` is the only new source; `app-core.js`, `main.js`,

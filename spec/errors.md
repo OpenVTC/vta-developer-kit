@@ -9,7 +9,7 @@ HCP's nine Core errors (HCP 5.5) keep their HCP names. Six are the kit's own (no
 | `malformed-request` | HCP | the input is invalid; fix it | `malformedRequest` |
 | `invalid-token` | HCP | the provider no longer accepts the grant's evidence; the connection has ended as revoked (rule 8) | `hcp:invalidToken` |
 | `scope-denied` | HCP | outside the grant; one fixed message; do not ask again | `permissionDenied` |
-| `idempotency-conflict` | HCP | the key was used with other content | `idConflict` |
+| `idempotency-conflict` | HCP | the key was used with other content | `idConflict`, `idempotencyKeyReused` |
 | `version-conflict` | HCP | `expectedVersion` is stale; read the entry again | `hcp:versionConflict` |
 | `credential-invalid` | HCP | a credential in the entry fails verification | `hcp:credentialInvalid` |
 | `subject-unavailable` | HCP | the person's context is not reachable now; retry later | `unavailable` |

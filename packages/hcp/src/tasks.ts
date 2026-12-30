@@ -41,6 +41,7 @@ export const URI = {
   /** The earlier fetch, which the Rust client still pins; read and answered in its own version. */
   fetchRequestV01: fetchRequest01.TYPE_URI,
   issued: issued.TYPE_URI,
+  /** The version the kit sends. To read one, use `isErrorType`. */
   error: taskError.TYPE_URI,
   nextStep: nextStep.TYPE_URI,
 } as const;
@@ -57,7 +58,6 @@ const REPLY_SCHEMAS: Record<string, object> = {
   [relinquish.RESPONSE_TYPE_URI]: relinquish.RESPONSE_PAYLOAD_SCHEMA,
   [renew.RESPONSE_TYPE_URI]: renew.RESPONSE_PAYLOAD_SCHEMA,
   [sharesReport.RESPONSE_TYPE_URI]: sharesReport.RESPONSE_PAYLOAD_SCHEMA,
-  [taskError.TYPE_URI]: taskError.PAYLOAD_SCHEMA,
   [nextStep.TYPE_URI]: nextStep.PAYLOAD_SCHEMA,
 };
 const REQUEST_SCHEMAS: Record<string, object> = {
@@ -93,8 +93,29 @@ export function requestIsValid(type: string, payload: unknown): boolean {
   return schema !== undefined && valid(schema, payload);
 }
 
-/** Whether a reply's payload satisfies the schema for its type. Unknown types are not valid. */
+const ERROR_FAMILY = taskError.TYPE_URI.slice(0, taskError.TYPE_URI.lastIndexOf("/") + 1);
+
+/**
+ * Whether a Type URI is `trust-task-error`, in any version. A VTA answers in the version it was built with, and a version
+ * the kit does not know is still a refusal.
+ */
+export function isErrorType(type: unknown): boolean {
+  return typeof type === "string" && type.startsWith(ERROR_FAMILY) && /^\d+\.\d+$/.test(type.slice(ERROR_FAMILY.length));
+}
+
+/**
+ * Whether an error's payload holds what the kit reads, whatever its version: a `code`, and a `retryAfter` that is text if
+ * there is one. A pinned schema would refuse the codes and members that later versions add.
+ */
+function errorIsReadable(payload: unknown): boolean {
+  if (typeof payload !== "object" || payload === null || Array.isArray(payload)) return false;
+  const { code, retryAfter } = payload as { code?: unknown; retryAfter?: unknown };
+  return typeof code === "string" && code !== "" && (retryAfter === undefined || typeof retryAfter === "string");
+}
+
+/** Whether a reply's payload satisfies the schema for its type; an error only has to be readable. Unknown types are not valid. */
 export function replyIsValid(type: string, payload: unknown): boolean {
+  if (isErrorType(type)) return errorIsReadable(payload);
   const schema = REPLY_SCHEMAS[type];
   return schema !== undefined && valid(schema, payload);
 }
@@ -115,6 +136,7 @@ export function errorCodeOf(payload: { code: string; retryAfter?: string }): Err
       return "scope-denied";
     case "idConflict":
     case "idempotencyConflict":
+    case "idempotencyKeyReused":
       return "idempotency-conflict";
     case "versionConflict":
       return "version-conflict";
