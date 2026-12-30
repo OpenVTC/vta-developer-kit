@@ -279,10 +279,13 @@ fn grant_end_ms(info: &GrantInfo) -> Option<u64> {
 }
 
 /// A persistent grant ends only when the grant itself says so: its token is renewed, and the 24 hours are a temporary
-/// grant's limit.
+/// grant's limit. An `expiresAt` that is there but cannot be read counts as past, never as "no end".
 fn end_of_grant(grant: &Value, token_expires_at: &str, persistent: bool) -> Option<u64> {
     if persistent {
-        return str_of(grant, "expiresAt").and_then(parse_rfc3339).map(|s| s * 1000);
+        return match grant.get("expiresAt") {
+            None | Some(Value::Null) => None,
+            Some(end) => Some(end.as_str().and_then(parse_rfc3339).map_or(0, |s| s * 1000)),
+        };
     }
     let ends = [
         str_of(grant, "expiresAt").and_then(parse_rfc3339),
@@ -1053,5 +1056,20 @@ mod grant_request_tests {
             "Fill the enrolment form"
         );
         assert_eq!(full["requestingParty"], body["requestingParty"]);
+    }
+}
+
+#[cfg(test)]
+mod end_of_grant_tests {
+    use super::*;
+
+    #[test]
+    fn a_kept_grant_with_an_unreadable_end_is_past_not_endless() {
+        let end = |g: Value| end_of_grant(&g, "2030-01-01T00:00:00Z", true);
+        assert_eq!(end(json!({})), None);
+        assert_eq!(end(json!({ "expiresAt": null })), None);
+        assert_eq!(end(json!({ "expiresAt": "soon" })), Some(0));
+        assert_eq!(end(json!({ "expiresAt": 5 })), Some(0));
+        assert_eq!(end(json!({ "expiresAt": "1970-01-01T00:00:01Z" })), Some(1000));
     }
 }
