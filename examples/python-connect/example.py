@@ -10,6 +10,7 @@ The application keeps one thing: the connection id, in `connection.json`. It is 
 
 import json
 import sys
+import time
 from pathlib import Path
 
 from vta_connect import ConnectClient, ConnectError
@@ -17,14 +18,31 @@ from vta_connect import ConnectClient, ConnectError
 PURPOSE = "https://purposes.example/travel-booking"
 CATEGORY = "travel_preferences"
 STATE = Path("connection.json")
+# Errors that pass (spec/errors.md): the request is still open. Every other one is final.
+PASSING = ("subject-unavailable", "rate-limited", "unreachable")
+# How long to go on when nothing but these comes back, and the longest wait between two tries, in seconds.
+PATIENCE, LONGEST_WAIT = 600, 30
 
 
-def connect(client: ConnectClient, vta: str, state: Path = STATE, wait_seconds: int = 120) -> dict:
-    """Ask, wait for the person, and keep the id. Returns the connection (granted, not yet confirmed)."""
+def connect(client: ConnectClient, vta: str, state: Path = STATE, wait_seconds: int = 120, sleep=time.sleep) -> dict:
+    """Ask, wait for the person, and keep the id. Returns the connection (granted, not yet confirmed).
+
+    A failure that passes does not end the request: wait as the service says, or a little longer each time, and go on.
+    """
     conn = client.request_access(vta, "Trip planner", [CATEGORY], [PURPOSE], ["read"])
     state.write_text(json.dumps({"connection": conn["id"]}))
+    wait, waited = 1, 0
     while conn["state"] == "pending":
-        conn = client.wait_for_grant(conn["id"], wait_seconds)
+        try:
+            conn = client.wait_for_grant(conn["id"], wait_seconds)
+            wait, waited = 1, 0
+        except ConnectError as e:
+            if e.code not in PASSING or waited >= PATIENCE:
+                raise
+            pause = e.retry_after or wait
+            print(f"still waiting ({e.code}); trying again in {pause} s", file=sys.stderr)
+            sleep(pause)
+            wait, waited = min(wait * 2, LONGEST_WAIT), waited + pause
     return conn
 
 

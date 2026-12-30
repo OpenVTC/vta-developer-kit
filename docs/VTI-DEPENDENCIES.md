@@ -9,21 +9,37 @@ job) needs no VTI checkout.
 | `crates/vta-kit-signin` (step 7, Rust sign-in) | the inbound-cookie change on `vti-oob-server`'s `HttpContext` (`with_cookies`, `cookie`), from the OIDC work (VTI PR #3389) | `vti-oob-server`, `vti-common`, `vti-trust-task-server`, `vti-specs-core`, `vta-sdk` (features `proof-verify`, `client`) |
 | `modules/connect-service` (step 13) | `vta-hcp-client` with persistent grants and the `test-support` feature (native HCP client, VTI PR #3390 and its follow-ups) | `vta-hcp-client` |
 
-## Current pin (2026-12-23)
+## Current pin (2026-12-29)
 
-Both crates are pinned to VTI `main` commit `30c92508b3189d0087cbfef9625d80bfd0169e59` (#3449, the OIDC provider and the
-cookie change; it contains #3448, the native HCP client, as `d773b0b62`), at `https://github.com/OpenVTC/verifiable-trust-infrastructure`.
-`crates/vta-kit-signin/Cargo.toml` and `modules/connect-service/Cargo.toml` name that URL and commit, so cargo fetches it:
-no local VTI checkout is needed. The earlier pins were on the `bmiller59` fork and on draft branches (history below).
+Both crates are pinned to VTI `main` commit `0f56ced49af907a19ac5e35b9dbd401a045d267d` (#3604), at
+`https://github.com/OpenVTC/verifiable-trust-infrastructure`. `crates/vta-kit-signin/Cargo.toml` and
+`modules/connect-service/Cargo.toml` name that URL and commit, so cargo fetches it: no local VTI checkout is needed.
 
-To move the pin, use a commit on VTI `origin/main`, not a branch name:
+What changed for the kit since the previous pin (`30c92508b`, #3449, 114 commits earlier):
+
+- **A signed document is its `issuer`'s, or it is refused** (VTI `683d8a102`). VTI's `verify_received_proof` returns whoever
+  signed, as it always has, and leaves the comparison with `issuer` to its caller; the new `verify_received_issuer` makes it.
+  `VtaCrypto` uses the second, as VTI's own `auth/oob` hosts do (`tests/crypto.rs`). `vti-oob-server` and the receive pipeline
+  compare the two as well, before and after this change, so no sign-in was accepted that is now refused; an application that
+  calls `Crypto::verify_authentication` itself is now covered too.
+- `vta-hcp-client` 0.13 to 0.17: revocation notices and scan answers go through the same check, `hcp/grants/vta-answer/0.1` is a
+  pinned task, and its `hcp-connect` link reader refuses `_exp` (VTI-LNK-145). The connect service needed no code change.
+- The lock files take `affinidi-messaging-sdk` 0.60, `affinidi-messaging-delivery` 0.4 and `affinidi-tdk` 0.62, which VTI now
+  requires. Nothing else in them moved.
+
+To move the pin, use a commit on VTI `origin/main` whose CI passed, not a branch name:
 
 ```sh
 scripts/pin-vti.sh --url https://github.com/OpenVTC/verifiable-trust-infrastructure --oob-rev <sha> --connect-rev <sha>
-(cd crates/vta-kit-signin && cargo update && cargo test -- --test-threads=1)
-(cd modules/connect-service && cargo update && cargo test --features fake-vta)
+(cd crates/vta-kit-signin && cargo test -- --test-threads=1)
+(cd modules/connect-service && cargo test --features fake-vta)
 git add -A && git commit -s -m "build: move the VTI pin"
 ```
+
+The first cargo command in each crate moves the lock file: the VTI crates, and only what they newly require. A plain
+`cargo update` also takes every other crate to its latest release; leave that to Dependabot, which waits a week.
+Then read VTI's changes to the crates in the table above. A build that passes is not enough: VTI added
+`verify_received_issuer` beside the function the kit called, and nothing failed to compile.
 
 `scripts/pin-vti.sh --check` lists what is path and what is git. CI's `vti-dependent` and `connect-service` jobs build the
 committed manifests and lock files with `--locked`: commit the lock files with the manifests, or those jobs fail. CI needs no
@@ -33,6 +49,9 @@ The pin does not follow VTI by itself, and Dependabot leaves it alone (`.github/
 the kit when someone moves the pin.
 
 ## History (kept for the record)
+
+2026-12-23 to 2026-12-29: VTI `main` at `30c92508b3189d0087cbfef9625d80bfd0169e59` (#3449, the OIDC provider and the cookie
+change; it contains #3448, the native HCP client, as `d773b0b62`).
 
 Before the merge the kit was verified on draft branches from a fork (2026-12-22: #3449 `feat/oidc-provider` at `7c0794592`,
 #3448 `feat/native-hcp-client` at `d2e706dfa`, on `bmiller59/verifiable-trust-infrastructure`; earlier `a49511d28`, `b0cc452d1`,

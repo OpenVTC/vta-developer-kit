@@ -3,9 +3,12 @@
 
 export const PURPOSE = "https://purposes.example/travel-booking";
 const CATEGORY = "travel_preferences";
+/** Errors that pass (spec/errors.md): the request is still open. Every other one ends the visit. */
+const PASSING = ["subject-unavailable", "rate-limited", "unreachable"];
 
 /** One visit: connect, wait, show what arrived, wait for the visitor to confirm, then use it. */
-export function createVisit({ client, vta, onChange }) {
+export function createVisit({ client, vta, onChange, now = Date.now }) {
+  let notBefore = 0;
   const state = { phase: "idle", connection: null, arrived: [], used: [], note: "", error: null, log: [] };
   const log = (line) => {
     state.log.push(line);
@@ -44,16 +47,24 @@ export function createVisit({ client, vta, onChange }) {
     },
     /** Poll once; the page calls this on a timer. */
     async poll() {
-      if (state.phase !== "waiting") return;
+      if (state.phase !== "waiting" || now() < notBefore) return;
       try {
         const info = await client.waitForGrant(state.connection.id, { timeoutSeconds: 1 });
         if (info.state !== "granted") return;
         const result = await client.query(info.id, { category: CATEGORY, purpose: PURPOSE });
         state.connection = client.connections().find((c) => c.id === info.id);
         state.arrived = result.entries;
+        state.note = "";
         state.phase = "review";
         log("arrived; waiting for the visitor to confirm");
       } catch (e) {
+        if (state.phase === "waiting" && e && PASSING.includes(e.code)) {
+          // Nothing has ended: wait as long as the error says and go on with the same request.
+          notBefore = now() + (e.retryAfter ?? 1) * 1000;
+          state.note = "Still waiting. The visitor's VTA could not answer just now; trying again.";
+          log(`waiting: ${e.code}`);
+          return;
+        }
         state.phase = "ended";
         fail(e);
       }
