@@ -5,8 +5,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
+import { signTrustTask } from "@openvtc/trust-tasks-proof";
+
 import { FakeVta, createKit, PURPOSE, type Kit } from "../src/testing/index.js";
-import { RecordStore, SealKey, VirtualClock, type ClientIdentity } from "../src/index.js";
+import { RecordStore, SealKey, VirtualClock, type ClientIdentity, type Doc } from "../src/index.js";
 import { createIdentity } from "../src/client.js";
 import { URI } from "../src/tasks.js";
 
@@ -234,3 +236,129 @@ test("two calls at once renew once", async () => {
   await Promise.all([kit.client.query(id as never, QUERY), kit.client.query(id as never, QUERY)]);
   assert.equal(renewals(w).length, 1);
 });
+
+/** The VTA answers every document of `type` with this refusal, until `clear`. */
+function refuse(w: World, type: string, payload: object): { clear: () => void } {
+  const real = w.vta.handle.bind(w.vta);
+  w.vta.handle = async (doc: Doc) => {
+    if (doc.type !== type) return real(doc);
+    const { proof: _proof, ...rest } = await real(doc);
+    return signTrustTask({ ...rest, type: "https://trusttasks.org/spec/trust-task-error/0.7", payload } as Doc, w.vta.signer, { created: new Date(w.clock.now()) }) as Doc;
+  };
+  return { clear: () => void (w.vta.handle = real) };
+}
+const code = (c: string) => (e: { code?: string }) => e.code === c;
+
+for (const [name, payload, reads] of [
+  ["unavailable", { code: "unavailable", retryable: true }, "subject-unavailable"],
+  ["unavailable, not marked retryable", { code: "unavailable", retryable: false }, "subject-unavailable"],
+  ["a refusal marked retryable", { code: "permissionDenied", retryable: true }, "subject-unavailable"],
+  ["an internal error", { code: "internalError", retryable: false }, "subject-unavailable"],
+  ["a request it cannot read", { code: "malformedRequest", retryable: false }, "subject-unavailable"],
+  ["a version it does not speak", { code: "unsupportedVersion", retryable: false }, "unsupported-version"],
+  ["an unknown code", { code: "later:unknown", retryable: false }, "subject-unavailable"],
+] as const) {
+  test(`a renewal answered with ${name} keeps the connection`, async () => {
+    const w = world();
+    const { kit, id } = await keep(w);
+    const events: string[] = [];
+    kit.client.onEvent((e) => events.push(e.type));
+    await kit.provider.advance(DAY + HOUR);
+    const { clear } = refuse(w, URI.renew, payload);
+    await assert.rejects(kit.client.query(id as never, QUERY), code(reads));
+    assert.equal(kit.client.connections()[0]?.state, "granted");
+    assert.ok(record(w, id), "its record is kept");
+    assert.deepEqual(events, []);
+    clear();
+    await kit.provider.advance(1);
+    assert.equal((await kit.client.query(id as never, QUERY)).entries.length, 2);
+  });
+}
+
+for (const [wire, reason] of [
+  ["hcp/grants/renew:grantRevoked", "revoked"],
+  ["hcp:invalidToken", "revoked"],
+  ["hcp/grants/renew:grantExpired", "expired"],
+  ["hcp/grants/renew:renewalLapsed", "expired"],
+  ["permissionDenied", "expired"],
+] as const) {
+  test(`a renewal answered with ${wire} ends the connection as ${reason}`, async () => {
+    const w = world();
+    const { kit, id } = await keep(w);
+    await kit.provider.advance(DAY + HOUR);
+    refuse(w, URI.renew, { code: wire, retryable: false });
+    await assert.rejects(kit.client.query(id as never, QUERY), code(reason));
+    assert.equal(kit.client.connections()[0]?.endedReason, reason);
+    assert.equal(record(w, id), undefined);
+    await assert.rejects(kit.client.query(id as never, QUERY), code(reason));
+    assert.equal(renewals(w).length, 1, "an ended connection asks no more");
+  });
+}
+
+test("a VTA that keeps refusing for now is asked less and less often, and never by the client alone", async () => {
+  const w = world();
+  const { kit, id } = await keep(w);
+  await kit.provider.advance(DAY + HOUR);
+  const { clear } = refuse(w, URI.renew, { code: "unavailable", retryable: true });
+  for (let second = 0; second < HOUR; second++) {
+    await assert.rejects(kit.client.query(id as never, QUERY), code("subject-unavailable"));
+    await kit.provider.advance(1);
+  }
+  // At 0, 1, 3, 7 ... 255 seconds, at 511 and then every 300: an hour of calls each second asks 20 times.
+  assert.equal(renewals(w).length, 20);
+  await kit.provider.advance(DAY);
+  assert.equal(renewals(w).length, 20, "nothing is sent without a call");
+  clear();
+  assert.equal((await kit.client.query(id as never, QUERY)).entries.length, 2);
+  // A renewal that worked starts the count again.
+  await kit.provider.advance(DAY + HOUR);
+  refuse(w, URI.renew, { code: "unavailable", retryable: true });
+  await assert.rejects(kit.client.query(id as never, QUERY), code("subject-unavailable"));
+  const asked = renewals(w).length;
+  await kit.provider.advance(1);
+  await assert.rejects(kit.client.query(id as never, QUERY), code("subject-unavailable"));
+  assert.equal(renewals(w).length, asked + 1);
+});
+
+test("a renewal put off until a time waits for it, and for no more than an hour", async () => {
+  const w = world();
+  const { kit, id } = await keep(w);
+  await kit.provider.advance(DAY + HOUR);
+  const at = (seconds: number): string => new Date(w.clock.now() + seconds * 1000).toISOString();
+  const first = refuse(w, URI.renew, { code: "unavailable", retryable: true, retryAfter: at(90) });
+  const limited = (seconds: number) => (e: { code?: string; retryAfter?: number }) => e.code === "rate-limited" && e.retryAfter === seconds;
+  await assert.rejects(kit.client.query(id as never, QUERY), limited(90));
+  await kit.provider.advance(60);
+  await assert.rejects(kit.client.query(id as never, QUERY), limited(30));
+  assert.equal(renewals(w).length, 1);
+  await kit.provider.advance(30);
+  first.clear();
+  const second = refuse(w, URI.renew, { code: "unavailable", retryable: true, retryAfter: at(10 * DAY) });
+  await assert.rejects(kit.client.query(id as never, QUERY), limited(HOUR));
+  second.clear();
+  await kit.provider.advance(HOUR);
+  assert.equal((await kit.client.query(id as never, QUERY)).entries.length, 2);
+});
+
+for (const election of ["persistent", "declined"] as const) {
+  const type = election === "persistent" ? URI.renew : URI.readOwn;
+  test(`a restore the VTA cannot serve now keeps the connection, unserved until it is checked (${election})`, async () => {
+    const w = world();
+    const { kit, id } = await keep(w, election);
+    kit.client.close();
+    const { clear } = refuse(w, type, { code: "unavailable", retryable: true });
+    const again = kitOf(w);
+    const [c] = await again.client.restoreGrants(w.vta.did);
+    assert.equal(c?.state, "granted");
+    assert.ok(record(w, id));
+    w.vta.received.length = 0;
+    await assert.rejects(again.client.query(id as never, QUERY), code("subject-unavailable"));
+    assert.equal(w.vta.received.length, 0, "nothing is asked before the wait is over");
+    await again.provider.advance(1);
+    await assert.rejects(again.client.query(id as never, QUERY), code("subject-unavailable"));
+    assert.deepEqual(w.vta.received.map((d) => d.type), [type], "the entries were not asked for");
+    clear();
+    await again.provider.advance(2);
+    assert.equal((await again.client.query(id as never, QUERY)).entries.length, 2);
+  });
+}

@@ -27,3 +27,6 @@ HCP's nine Core errors (HCP 5.5) keep their HCP names. Six are the kit's own (no
 
 Provider-side HCP errors never carry the access token, and neither does any kit error: messages are fixed strings per
 code (see `spec/errors.json`).
+
+What a caller can read is the kit's `code` from the table, with `reason` or `retryAfter` where they apply. The wire code, `message`
+and `details` a provider sent are not available: a code the kit does not know is `subject-unavailable`.
