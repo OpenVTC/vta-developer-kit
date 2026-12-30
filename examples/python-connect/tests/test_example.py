@@ -80,6 +80,55 @@ class Example(unittest.TestCase):
             client.query(conn["id"], example.PURPOSE)
         self.assertEqual(ended.exception.code, "revoked")
 
+    # ── A grant to keep ──────────────────────────────────────────────────
+
+    def keep(self, decision="approve-persistent"):
+        conn = self.client.request_access_persistent(self.rig.vta_did, "Trip planner", [example.CATEGORY],
+                                                     [example.PURPOSE], ["read"])
+        self.rig.control("decide", {"index": 0, "decision": decision})
+        conn = self.client.wait_for_grant(conn["id"], 10)
+        self.client.confirm(conn["id"])
+        return conn
+
+    def test_a_kept_grant_has_no_end_and_outlives_a_day_and_a_restart(self):
+        conn = self.keep()
+        self.assertTrue(conn["persistent"])
+        self.assertNotIn("expiresAt", conn)
+        self.assertNotIn("expiresAt", self.client.read_grant(conn["id"]))
+        self.rig.restart()                                # it kept no token: the first use renews with the client's key
+        self.client = self.rig.client                     # a restart listens on a new port
+        self.assertTrue(self.client.query(conn["id"], example.PURPOSE)["entries"])
+        again = self.client.connections()[0]
+        self.assertEqual((again["id"], again["state"], again["confirmed"], again["persistent"]),
+                         (conn["id"], "granted", True, True))
+        self.assertEqual(self.rig.state()["requests"], 1)
+        self.assertEqual(len(self.rig.tokens()), 2)       # the first, and the renewed one
+
+    def test_a_kept_grant_revoked_while_the_service_was_down_ends(self):
+        conn = self.keep()
+        self.rig.stop()
+        self.rig.control("revoke", {"index": 0, "wait": False})
+        self.rig.start()
+        self.client = self.rig.client
+        with self.assertRaises(ConnectError) as ended:
+            self.client.query(conn["id"], example.PURPOSE)
+        self.assertEqual(ended.exception.code, "revoked")
+
+    def test_a_grant_the_person_does_not_keep_is_temporary(self):
+        conn = self.keep("approve")
+        self.assertNotIn("persistent", conn)
+        self.assertIn("expiresAt", conn)
+
+    def test_the_plain_request_stays_temporary_only(self):
+        status, body = self.client.send("requestAccess", {
+            "target": {"vta": self.rig.vta_did}, "label": "x", "categories": [example.CATEGORY],
+            "purposes": [example.PURPOSE], "actions": ["read"], "grantType": "persistent"})
+        self.assertEqual((status, body["error"]["code"]), (501, "not-supported"))
+        status, body = self.client.send("requestAccessPersistent", {
+            "target": {"vta": self.rig.vta_did}, "label": "x", "categories": [example.CATEGORY],
+            "purposes": [example.PURPOSE], "actions": ["read"], "grantType": "temporary"})
+        self.assertEqual((status, body["error"]["code"]), (400, "malformed-request"))
+
     def test_a_caller_with_no_secret_or_a_wrong_one_is_refused(self):
         for secret in ("", "not-the-secret-0123456789-abcdef"):
             bad = ConnectClient(self.rig.base, secret)

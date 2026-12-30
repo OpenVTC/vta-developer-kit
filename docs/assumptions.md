@@ -695,10 +695,10 @@ step 13:** none is named; a language with no native library has no way in withou
   failed authentication is not rate-limited and not logged with the caller's input. Reason: the service is reachable by local
   processes only, and any of them can try; a secret of that length is not guessed over loopback in practice, and a delay would only
   slow honest callers. **Fallback:** a short delay after repeated failures.
-- **S13-10 (persistent grants).** `grantType: persistent` is `not-supported`, as the interface says (rule 6). The library can do it
-  (step 14) and the TypeScript client exposes `requestAccessPersistent` beside the interface. **Fallback:** the same extra operation
-  on the service, one line in `connector.rs` calling `request_access_persistent`; left out because the interface is the contract
-  and the Python example needs a temporary grant.
+- **S13-10 (persistent grants).** `grantType: persistent` on `requestAccess` is `not-supported`, as the interface says (rule 6).
+  The service offers `requestAccessPersistent` beside the interface, as the TypeScript client does, over the library's
+  `request_access_persistent`; a kept grant has no end of its own and its token is renewed by the library. Tested against the
+  fake VTA only (its election and renewal are the fake's); not run against a real VTA. **Fallback:** drop the operation.
 - **S13-11 (the target is a VTA the application names).** Neither the connect scan nor one scan is offered, so a "wrong number" cannot
   arise and `denied` appears only when the VTA refuses a first request. **Fallback:** the connect scan operation on the same
   routes once a use needs it; the library has `ConnectScan`.

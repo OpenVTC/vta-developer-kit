@@ -275,10 +275,15 @@ fn access_of(grant: &Value) -> Option<Value> {
 
 /// The grant's end in milliseconds: its `expiresAt`, the token's end, and 24 hours from its issue, whichever is first.
 fn grant_end_ms(info: &GrantInfo) -> Option<u64> {
-    end_of_grant(&info.grant, &info.token_expires_at)
+    end_of_grant(&info.grant, &info.token_expires_at, info.persistent)
 }
 
-fn end_of_grant(grant: &Value, token_expires_at: &str) -> Option<u64> {
+/// A persistent grant ends only when the grant itself says so: its token is renewed, and the 24 hours are a temporary
+/// grant's limit.
+fn end_of_grant(grant: &Value, token_expires_at: &str, persistent: bool) -> Option<u64> {
+    if persistent {
+        return str_of(grant, "expiresAt").and_then(parse_rfc3339).map(|s| s * 1000);
+    }
     let ends = [
         str_of(grant, "expiresAt").and_then(parse_rfc3339),
         parse_rfc3339(token_expires_at),
@@ -446,7 +451,7 @@ impl Connector {
                 .into_iter()
                 .filter_map(|(h, r)| {
                     r.ok()
-                        .and_then(|r| end_of_grant(&r.grant, &r.token_expires_at).map(|e| (h, e)))
+                        .and_then(|r| end_of_grant(&r.grant, &r.token_expires_at, r.persistent).map(|e| (h, e)))
                 })
                 .collect();
             if client.restore_grants().await.is_err() {
@@ -544,7 +549,9 @@ impl Connector {
         }
         match status {
             GrantStatus::Granted(info) => {
-                if grant_end_ms(&info).is_none_or(|end| now >= end) {
+                // A temporary grant with no readable end is not used; a persistent one need not have one.
+                let end = grant_end_ms(&info);
+                if (end.is_none() && !info.persistent) || end.is_some_and(|end| now >= end) {
                     self.set_ended(id, Ended::Expired);
                     let mut v = ended(base("ended"), Ended::Expired);
                     v["confirmed"] = json!(info.confirmed);
@@ -552,6 +559,9 @@ impl Connector {
                 }
                 let mut o = base("granted");
                 o.insert("confirmed".into(), json!(info.confirmed));
+                if info.persistent {
+                    o.insert("persistent".into(), json!(true));
+                }
                 if let Some(a) = access_of(&info.grant) {
                     o.insert("access".into(), a);
                 }
@@ -666,7 +676,8 @@ impl Connector {
             return Err(malformed());
         }
         match op {
-            "requestAccess" => self.request_access(body).await,
+            "requestAccess" => self.request_access(body, false).await,
+            "requestAccessPersistent" => self.request_access(body, true).await,
             "waitForGrant" => self.wait_for_grant(body).await,
             "query" => self.query(body).await,
             "getEntry" => self.get_entry(body).await,
@@ -682,7 +693,9 @@ impl Connector {
         }
     }
 
-    async fn request_access(&self, body: &Value) -> Result<Value, HcpError> {
+    /// `requestAccess` stays temporary only, as the interface says; `requestAccessPersistent` is the way to ask for a
+    /// grant to keep, as in the TypeScript client.
+    async fn request_access(&self, body: &Value, persistent: bool) -> Result<Value, HcpError> {
         let request: AccessRequest = parse(body)?;
         if request.target.vta.is_empty()
             || request.label.trim().is_empty()
@@ -702,13 +715,21 @@ impl Connector {
         {
             return Err(malformed());
         }
-        if request.grant_type == Some(GrantType::Persistent) {
-            return Err(HcpError::new(ErrorCode::NotSupported));
+        match (persistent, request.grant_type) {
+            (false, Some(GrantType::Persistent)) => return Err(HcpError::new(ErrorCode::NotSupported)),
+            // Asking to keep a grant and naming another kind contradicts the call.
+            (true, Some(kind)) if kind != GrantType::Persistent => return Err(malformed()),
+            _ => {}
         }
         let payload = grant_request(&request);
         let client = self.client_for(&request.target.vta).await?;
         let requested_ms = self.clock.now_ms();
-        let status = client.request_access(payload).await.map_err(|e| lib_to_kit(&e))?;
+        let status = if persistent {
+            client.request_access_persistent(payload).await
+        } else {
+            client.request_access(payload).await
+        }
+        .map_err(|e| lib_to_kit(&e))?;
         let id = status.handle().to_owned();
         self.metas.lock().unwrap_or_else(|e| e.into_inner()).insert(
             id.clone(),
@@ -909,12 +930,18 @@ impl Connector {
             .cloned()
             .unwrap_or_else(|| info.grant.clone());
         let view = self.describe(id).await?;
-        Ok(json!({
+        let mut out = json!({
             "grantId": str_of(&grant, "grantId").or_else(|| info.grant_id()).unwrap_or_default(),
             "access": access_of(&grant).or_else(|| view.get("access").cloned()).ok_or_else(unavailable)?,
-            "expiresAt": view.get("expiresAt").cloned().ok_or_else(unavailable)?,
             "directives": self.new_directives(id, &answer.payload),
-        }))
+        });
+        // A persistent grant may have no end, and then none is reported.
+        match view.get("expiresAt") {
+            Some(end) => out["expiresAt"] = end.clone(),
+            None if info.persistent => {}
+            None => return Err(unavailable()),
+        }
+        Ok(out)
     }
 
     async fn relinquish(&self, body: &Value) -> Result<Value, HcpError> {

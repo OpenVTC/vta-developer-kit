@@ -129,14 +129,14 @@ fn discovery(app: &App) -> Value {
         "service": "vta-kit-connect",
         "apiVersion": "0.1",
         "application": app.connector.app_name(),
-        "operations": ["requestAccess", "waitForGrant", "query", "getEntry", "createEntry", "reviseEntry", "withdrawEntry",
+        "operations": ["requestAccess", "requestAccessPersistent", "waitForGrant", "query", "getEntry", "createEntry", "reviseEntry", "withdrawEntry",
                        "readGrant", "relinquish", "reportSharing", "confirm", "connections", "onEvent", "discover"],
         "module": true,
         "proofStopsAt": "service",
         "proof": "This service verifies what the person's VTA signs and tells the application what it concluded. The \
                   application trusts the service and the loopback socket; it holds no proof of its own. A person's keys \
                   stay in their VTA.",
-        "persistentGrants": false,
+        "persistentGrants": true,
         "native": "A language with a native library does not use this service.",
     })
 }
