@@ -96,7 +96,9 @@ Times are Unix seconds. **Assumption:** integers, not RFC 3339 strings (see `doc
 3. **`waitForGrant`** waits at most `timeoutSeconds` (default 30) and returns the connection: `granted`, or still
    `pending` if the person has not decided (call it again). It fails with `declined` after a "no", `not-connected`
    (reason `denied`) after a wrong number, and `expired` when the request's hold (provider policy, 300 seconds from the
-   request in the fake) passes undecided.
+   request in the fake) passes undecided. `subject-unavailable`, `rate-limited` and `unreachable` pass: the connection
+   is still `pending`; call it again. Any other refusal of the request ends the connection as `denied`, so that a request
+   that can never succeed does not look open.
 4. **Refusal is uniform.** A request outside the grant (a category or purpose it does not cover, an action it does not
    allow, an entry that is not there or has been withdrawn) is `scope-denied` with one fixed message whatever the
    reason (HCP 5.5), so a caller learns nothing about what exists.

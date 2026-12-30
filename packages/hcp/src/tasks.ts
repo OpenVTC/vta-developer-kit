@@ -167,6 +167,15 @@ export function saysGrantIsGone(payload: { code: string; retryable?: unknown }):
   if (code === "grantExpired" || code === "renewalLapsed") return true;
   return code === "permissionDenied" && payload.retryable !== true;
 }
+/**
+ * Whether a refusal of a held request asked again leaves it held: the provider could not answer (`unavailable`,
+ * `internalError`, `indeterminate`: the framework's codes for a failure on its own side), or says to ask again. Every other
+ * one ends it, a code the kit does not know among them: no grant exists yet, and a request that can never succeed must not
+ * look open for good.
+ */
+export function keepsHeldRequest(payload: { code: string; retryable?: unknown }): boolean {
+  return payload.retryable === true || ["unavailable", "internalError", "indeterminate"].includes(tail(payload.code));
+}
 export function isInvalidToken(payload: { code: string }): boolean {
   return tail(payload.code) === "invalidToken";
 }

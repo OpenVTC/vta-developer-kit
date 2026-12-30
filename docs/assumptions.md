@@ -143,6 +143,16 @@ sends. The fake VTA sends it, which is how the contract's "wrong number" case ru
 number reads as `declined`, not `not-connected`; both end the connection with no grant. Fallback: drop `denied` from the
 interface and from the wrong-number case, or have the VTA's decline carry a machine-readable reason (a spec change).
 
+**S4-2a. A held request asked again stays held only on a passing refusal.** These are `unavailable`, `internalError`,
+`indeterminate` and any refusal marked `retryable: true`. `waitForGrant` fails with `rate-limited` (its `retryAfter`) or
+`subject-unavailable`, and the connection stays `pending`. The next send waits as a renewal does (A14-3): a later `waitForGrant`
+waits within its own `timeoutSeconds` and answers `pending` if that is shorter. Any other refusal ends the connection with
+`denied`: the call that learns it fails with `malformed-request` or `unsupported-version` where the provider said that, otherwise
+with `not-connected` (reason `denied`), and later calls with the latter. Reason: a request that can never succeed must not look
+open for good, and the interface has a code for each side, so none is added; `denied` already covers a provider's refusal that is
+not the person's (S4-2). The Rust client has the same rule from its next release (after 0.17). `modules/connect-service` pins an
+earlier one, where any refusal of a held request ends it and reads as `declined`. Fallback: a reason of its own (`refused`).
+
 **S4-3. Legs.** TSP is preferred over DIDComm when the VTA advertises both and the host can open it (as `vta-hcp-client`'s
 `choose_leg`); a mediator is a DID (anything else is not routable). The two wires are tested against the fake VTA with the real
 crypto (sealed TSP frames, authcrypt DIDComm messages) and a function call for the mediator hop. **Only the DIDComm leg has a
@@ -187,7 +197,7 @@ the mediator (`AnswerInbox`) is the host's: **no real inbox is provided**, and `
 
 **S4-9. Time and waiting.** The client takes a `Clock` (`now`, `sleep`, optional `after`); tests use a virtual clock whose
 `sleep` advances it, so `waitForGrant` runs without waiting. `waitForGrant` resubmits at each next step's `retryAfter` (1 s if
-none) until `timeoutSeconds`. A granted connection's expiry is a timer on the real clock and a check on every use. A grant is
+none; after a refusal that passes, S4-2a) until `timeoutSeconds`. A granted connection's expiry is a timer on the real clock and a check on every use. A grant is
 never taken to last more than 24 hours past the time the client saw it, whatever the VTA says. A held request is not expired
 locally: the VTA is asked (S4-2).
 
@@ -583,8 +593,9 @@ changing the interface would change the Rust trait and every fake. A `grantType`
 the interface's `EndedReason` has no "renewal refused"; the Rust `EndReason::RenewalRefused{code}` has no counterpart here, and
 `expired` (`renewalLapsed`, `grantExpired`) and `revoked` are the two meanings the visitor needs. The event is `revoked` or `expired`.
 Only a refusal that says the grant is gone ends the handle: `grantRevoked`, `grantExpired`, `renewalLapsed`, `invalidToken`, or
-`permissionDenied` not marked `retryable` (renew 0.1, "Errors": the id names no grant of this client). Rust ends it on any
-refusal. The check of a restored temporary grant follows the same rule. Fallback: add `renewal-refused` to `EndedReason`.
+`permissionDenied` not marked `retryable` (renew 0.1, "Errors": the id names no grant of this client). The Rust client
+(`vta-hcp-client`) has the same rule and the same waits from its next release (after 0.17); there the call fails with
+`HcpError::PutOff`. Up to 0.17 it ends the handle on any refusal. The check of a restored temporary grant follows the same rule. Fallback: add `renewal-refused` to `EndedReason`.
 
 **A14-3. A renewal that cannot be sent or whose reply does not read leaves the handle as it is.** The call fails `unreachable` (or
 `subject-unavailable` for a next step or a reply with no token) and is retried on the next use. Any other refusal (`unavailable`, one marked `retryable`, a code the kit does not know) keeps the

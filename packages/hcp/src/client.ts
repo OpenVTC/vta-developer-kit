@@ -42,6 +42,7 @@ import {
   isInvalidToken,
   isPermissionDenied,
   isRevocationCode,
+  keepsHeldRequest,
   replyIsValid,
   requestIsValid,
   saysGrantIsGone,
@@ -116,7 +117,7 @@ type Slot = {
   persistent?: boolean;
   /** A renewal in flight, so two calls at once renew once. */
   renewing?: Promise<void>;
-  /** The VTA put off a renewal or a check: it is not asked again before `until`, and calls fail with `error` till then. */
+  /** The VTA put off a renewal, a check or a held request: it is not asked again before `until`. Calls that need it fail with `error` till then; a held request waits. */
   putOff?: { until: number; times: number; error: ErrorCode };
   /** False for a grant restored from the store until the VTA has answered under it. */
   checked: boolean;
@@ -736,13 +737,25 @@ export class HcpKitClient implements HcpClient {
   /** Decide what a reply to the request means for a pending connection. */
   async #settle(s: Slot, reply: Reply, first: boolean): Promise<void> {
     if (s.state !== "pending") return; // never undo a grant, nor bring an ended connection back
+    if (reply.kind === "error" && !first && keepsHeldRequest(reply.payload)) {
+      // The person may be deciding still: the request stays held, and is sent again only after the wait.
+      const error = this.#putOff(s, reply.payload);
+      s.retryAt = s.putOff?.until ?? s.retryAt;
+      throw error;
+    }
+    delete s.putOff;
     if (reply.kind === "nextStep") {
       s.retryAt = this.#clock.now() + reply.retryAfterSeconds * 1000;
       return;
     }
     if (reply.kind === "error") {
       const held = this.#clock.now() - s.requestedAt;
-      if (!isPermissionDenied(reply.payload)) throw toHcpError(reply.payload, this.#clock.now());
+      if (!isPermissionDenied(reply.payload)) {
+        // The request can never succeed. This call says why where a code of the interface does; later ones say it ended.
+        this.#end(s, "denied");
+        const { code } = toHcpError(reply.payload, this.#clock.now());
+        throw code === "malformed-request" || code === "unsupported-version" ? new HcpError(code) : this.#endedError(s);
+      }
       // The refusal is one code for a no, a timeout and an ended thread (request 0.3, "Errors"): the clock tells an
       // expiry from the rest. Only a provider that says so (`details.reason`) separates a policy denial from a "no".
       const details = (reply.payload.details ?? {}) as { reason?: unknown };
@@ -840,7 +853,9 @@ export class HcpKitClient implements HcpClient {
         ? Math.min(refusal.retryAfter * 1000, RETRY_AFTER_LONGEST_MS)
         : Math.min(RETRY_FIRST_MS * 2 ** Math.min(times - 1, 16), RETRY_LONGEST_MS);
     // The refusal is of the client's own renewal or check: a code about a request would point the caller at its own call.
-    const error = refusal.code === "rate-limited" || refusal.code === "unsupported-version" ? refusal.code : "subject-unavailable";
+    // For a held request `unsupported-version` means that it has ended, so one that stays held does not say it.
+    const said = refusal.code === "rate-limited" || (refusal.code === "unsupported-version" && s.state === "granted");
+    const error = said ? refusal.code : "subject-unavailable";
     s.putOff = { until: now + wait, times, error };
     return this.#putOffError(s.putOff);
   }

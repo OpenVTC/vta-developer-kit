@@ -22,8 +22,11 @@ HCP's nine Core errors (HCP 5.5) keep their HCP names. Six are the kit's own (no
 | `revoked` | kit | the person or provider ended the grant | `hcp/grants/revoked`, or `hcp:invalidToken` |
 | `not-connected` | kit | there is no usable connection; `reason` says why | local |
 
-`not-connected` reasons: `pending`, `unconfirmed`, `denied` (a wrong number, or the provider's policy), `relinquished`,
-`unknown-connection`.
+`not-connected` reasons: `pending`, `unconfirmed`, `denied` (a wrong number, the provider's policy, or another refusal of the
+request that asking again does not change), `relinquished`, `unknown-connection`.
+
+A request the person has not decided: `subject-unavailable`, `rate-limited` and `unreachable` pass, the connection is still
+`pending`, and `waitForGrant` may be called again. Any other error from `waitForGrant` is lasting: the connection has ended.
 
 Provider-side HCP errors never carry the access token, and neither does any kit error: messages are fixed strings per
 code (see `spec/errors.json`).
