@@ -16,6 +16,8 @@ export VTA_HOST="${VTA_HOST:-vta.hcplab.test}"
 export MEDIATOR_HOST="${MEDIATOR_HOST:-mediator.hcplab.test}"
 export FRONT_PORT="${FRONT_PORT:-18443}" VTA_PORT="${VTA_PORT:-18100}"
 export ADMIN_ENV="$LAB_DIR/admin.env"
+# Another VTA entrypoint than the starter's (lab/python-connect uses one without TSP).
+export VTA_ENTRYPOINT="${VTA_ENTRYPOINT:-$STARTER/vta-entrypoint.sh}"
 DC=(docker compose -f "$HERE/stack/docker-compose.yml" --project-directory "$HERE/stack")
 export MEDIATOR_DID="${MEDIATOR_DID:-}"
 mkdir -p "$LAB_DIR/ca"
