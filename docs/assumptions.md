@@ -732,7 +732,9 @@ step 13:** none is named; a language with no native library has no way in withou
 
 ## Not run
 
-No real VTA, mediator or phone: the service was run only against its fake VTA. Not run: a TSP or DIDComm connection by the service
+At step 13 (2026-12-19) no real VTA, mediator or phone: the service was run only against its fake VTA. It has since run
+against a real VTA and mediator over TSP and DIDComm (lab case 6, `lab/python-connect`; still no phone, and
+`docs/KNOWN-LIMITS.md` says what that leaves out). Not run at step 13: a TSP or DIDComm connection by the service
 (the fake VTA is an HTTP wire in place of the library's session), a real VTA's refusal codes and holds, the persistent-grant path
 through the service, the service under load, and the service on another machine than this one. The Python tests were run with the
 Python 3.14.4 on this machine only (the code uses nothing newer than 3.9). Results on 2026-12-19: the service's Rust tests (`cargo test

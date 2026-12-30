@@ -27,6 +27,7 @@ note wins over the plan, and over this repository when they disagree.
 | `modules/connect-service` | The connect service (step 13): the interface as JSON on loopback for a language with no native library, in Rust on `vta-hcp-client`. Its own workspace, built on the VTI repository at a pinned commit (see `modules/connect-service/README.md`). **Proof stops at the service.** Nothing native may depend on `modules/`; CI deletes it |
 | `spec/connect-service/` | The service's API (`api.md`), its language-neutral cases (`cases.json`) and which contract cases run through it (`contract-map.json`) |
 | `examples/python-connect` | Step 12's fallback: a Python client of the connect service (standard library only), an example and tests. The native Python client waits on the upstream Python Trust Tasks library |
+| `examples/python-oidc` | A Python web site that signs people in with their VTA through the VTI OIDC provider (Flask and Authlib, ordinary OpenID Connect) |
 | `docs/` | `KNOWN-LIMITS.md`: known limits and supported versions; `assumptions.md`: what was assumed, why, and the same-tier fallback, per step, with each step's "Not run"; `VTI-DEPENDENCIES.md`: the VTI commit the Rust sign-in and the connect service are pinned to |
 | `lab/` | A lab with a real VTA and mediator (docker, the images from openvti-starter) and a stand-in wallet, no phone: `run.sh`, `RESULTS.md` (what ran and what did not), `FINDINGS.md`. Needs docker, an openvti-starter checkout (`STARTER=`) and the images; not part of CI |
 | `scripts/` | `test-native.sh` runs what CI runs; `pin-vti.sh` moves the pinned VTI commit (`link-vti.sh` is the old local-path setup, see `docs/VTI-DEPENDENCIES.md`) |
@@ -89,6 +90,10 @@ cd ../../examples/python-connect   # uses the binaries the line above built
 python3 -m unittest discover -s tests
 ```
 
+### Sign in from a Python site (OpenID Connect)
+
+See `examples/python-oidc/README.md`.
+
 ## Licence
 
 Apache-2.0 (`LICENSE`). Commits are signed and signed off (DCO).
@@ -112,15 +117,14 @@ Apache-2.0 (`LICENSE`). Commits are signed and signed off (DCO).
 | 7 | Rust sign-in | built; builds on VTI `main` at a pinned commit; a real wallet signing a real grant not run |
 | 9 | TypeScript sign-in | built; carries its own `auth/oob` host (the served rp-sdk versions are not available); not run in a browser against a wallet |
 | 10d | TypeScript one scan (open offer) | built; lab: open one scan over DIDComm and TSP passes against a real VTA and mediator; 0.2 requests and the known-VTA variant not run |
-| 12 | Python client | native client blocked on the upstream Python Trust Tasks library; the stdlib client of the connect service is built, not run against a real VTA |
+| 12 | Python client | native client blocked on the upstream Python Trust Tasks library; the stdlib client of the connect service is built; the connect service and its example have run against a real VTA in the lab |
 | 13 | Connect service | built; run only against its fake VTA |
 | 14 | Keep a connection (TypeScript) | built; lab: restart on the sealed store, revoke while down, persistent grant pass; renewal at the 24-hour horizon not run |
 | 2, 3, 6, 8, 10a-c, 11 | VTI library, the wallet, the design note | not in this repository |
 
 **Not run, honestly** (full lists in `docs/assumptions.md` and `lab/RESULTS.md`): a real phone (camera, owner check, the
 election screen); the signed `vta-answer` from a real wallet; `fetch-request` 0.2 (the lab image serves 0.1); the known-VTA
-one scan in TypeScript; token renewal at the horizon (no clock hook); the connect service and the Python example against a
-real VTA; the browser half in a real browser against a wallet; the Rust sign-in crate and the connect service against the
+one scan in TypeScript; token renewal at the horizon (no clock hook); the browser half in a real browser against a wallet; the Rust sign-in crate and the connect service against the
 newer VTI branches.
 
 ## Contributing, security, licence
