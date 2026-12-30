@@ -21,7 +21,8 @@ It is built for the architecture of the machine that builds it. The script has b
 
 The service listens on loopback only. An application in another container shares its network namespace with the
 service (`network_mode: "service:<app>"`): [`compose/compose.yaml`](compose/compose.yaml) is the recipe, with the
-secret as a file both read and the service's state in a volume.
+secret as a file both read and the service's state in a volume. When you change the application, run
+`docker compose up -d` without a service name: `up -d app` alone leaves the service in the old network namespace.
 
 ## Tests
 

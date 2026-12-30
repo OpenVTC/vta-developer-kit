@@ -8,6 +8,9 @@
 #   docker compose up -d --build
 #   docker compose exec app python3 example.py connect <vta-did>
 #
+# After a change, run `docker compose up -d` with no service name (or name both: `up -d app connect`). Naming only
+# `app` recreates it and leaves `connect` in the old network namespace, where the application cannot reach it.
+#
 # The secret is readable by the containers' user (uid 10001); the 0700 directory keeps other users of the host out.
 services:
   app:
@@ -25,7 +28,7 @@ services:
     depends_on:
       app:
         condition: service_started
-        restart: true                # a recreated app has a new namespace: the service must join it
+        restart: true                # `docker compose restart app` restarts the service with it
     command: ["vta-kit-connect", "--app-name", "Trip planner", "--state-dir", "/var/lib/connect",
               "--secret-file", "/run/secrets/connect"]
     secrets: [connect]
