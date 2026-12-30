@@ -121,7 +121,7 @@ Apache-2.0 (`LICENSE`). Commits are signed and signed off (DCO).
 election screen); the signed `vta-answer` from a real wallet; `fetch-request` 0.2 (the lab image serves 0.1); the known-VTA
 one scan in TypeScript; token renewal at the horizon (no clock hook); the connect service and the Python example against a
 real VTA; the browser half in a real browser against a wallet; the Rust sign-in crate and the connect service against the
-newer VTI branches; CI itself on GitHub (the workflow is written, not yet run there).
+newer VTI branches.
 
 ## Contributing, security, licence
 

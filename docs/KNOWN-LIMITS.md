@@ -63,6 +63,5 @@ to level 2, now fixed in the lab). If you write your own client, choose the key 
 - Lab cases 2c-v02 (`fetch-request` 0.2), 2b (known-VTA scan), 5b (token renewal at the horizon), 6 (connect service and
   Python against a real VTA) and 7 (Rust end to end).
 - The connect service and the Python example against a real VTA (they ran against a fake VTA only).
-- CI on GitHub for this repository.
 
 Full lists: `lab/RESULTS.md`, `docs/assumptions.md` ("Not run" in each section).

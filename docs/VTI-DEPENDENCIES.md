@@ -25,15 +25,12 @@ scripts/pin-vti.sh --url https://github.com/OpenVTC/verifiable-trust-infrastruct
 git add -A && git commit -s -m "build: move the VTI pin"
 ```
 
-`scripts/pin-vti.sh --check` lists what is path and what is git. CI's `vti-dependent` and `connect-service` jobs run the same script
-from three repository variables, which are skipped while unset. Set them on OpenVTC/vta-developer-kit (Settings, Secrets and
-variables, Actions, Variables) to the same values as the manifests:
+`scripts/pin-vti.sh --check` lists what is path and what is git. CI's `vti-dependent` and `connect-service` jobs build the
+committed manifests and lock files with `--locked`: commit the lock files with the manifests, or those jobs fail. CI needs no
+repository variables (earlier versions read `VTI_GIT_URL`, `VTI_OOB_REV` and `VTI_CONNECT_REV`; nothing does now).
 
-```
-VTI_GIT_URL      https://github.com/OpenVTC/verifiable-trust-infrastructure
-VTI_OOB_REV      30c92508b3189d0087cbfef9625d80bfd0169e59
-VTI_CONNECT_REV  30c92508b3189d0087cbfef9625d80bfd0169e59
-```
+The pin does not follow VTI by itself, and Dependabot leaves it alone (`.github/dependabot.yml`): a fix on VTI's `main` reaches
+the kit when someone moves the pin.
 
 ## History (kept for the record)
 

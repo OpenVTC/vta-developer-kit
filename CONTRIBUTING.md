@@ -43,7 +43,11 @@ defer what code could settle.
   `npm test`. `scripts/test-native.sh --delete-modules` is what CI runs.
 - `crates/vta-kit-signin` is outside the root workspace (it builds on a pinned VTI commit, `docs/VTI-DEPENDENCIES.md`): run
   `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` in its directory, and
-  `node --test web/signin.test.js`. CI runs it through the repository variables of `docs/VTI-DEPENDENCIES.md`.
+  `node --test web/signin.test.js`. `modules/connect-service` is its own workspace too: the same, with `--features fake-vta`
+  for clippy and the tests, then `python3 -m unittest discover -s tests` in `examples/python-connect`. CI runs all of these
+  with `--locked`, so commit a changed lock file.
+- `.github/workflows/advisories.yml` checks the lock files for known vulnerabilities (`cargo deny`, `npm audit`): weekly, and
+  on a pull request that changes dependencies. An ignore goes in `deny.toml` with its reason.
 - `packages/signin/web/` is a copy of `crates/vta-kit-signin/web/`: change the crate's file, copy it, and `npm test` in the package
   fails until they match. Sign-in flow cases go once in `spec/signin/cases.json` (a Node test fails if a Rust flow test has no case).
 

@@ -703,8 +703,7 @@ step 13:** none is named; a language with no native library has no way in withou
   arise and `denied` appears only when the VTA refuses a first request. **Fallback:** the connect scan operation on the same
   routes once a use needs it; the library has `ConnectScan`.
 - **S13-12 (the module's tests are not in the kit's native CI).** They need the VTI tree (as the Rust sign-in crate's do, S7-1) and
-  the `fake-vta` build. The kit CI runs the native tests with `modules/` deleted and does not build the module. **Fallback:** a
-  separate CI job on a runner with the VTI checkout.
+  the `fake-vta` build. The kit CI runs the native tests with `modules/` deleted, and builds and tests the module in a job of its own.
 - **S13-13 (the fake VTA is a test double).** It does not verify the proof on what the service sends, replies unsigned (the library
   accepts that from a VTA it holds no resolver for; the revocation notice it pushes is signed, as the library checks), and keeps one
   4-hour grant per request. It is a separate process so that the service can be killed and started while the VTA stays. It proves the
