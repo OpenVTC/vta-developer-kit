@@ -63,7 +63,8 @@ impl Crypto for VtaCrypto {
     }
 
     async fn verify_authentication(&self, received: &Value) -> Result<String, AppError> {
-        vti_trust_task_server::verify::verify_received_proof(&self.resolver, received).await
+        // As the document's `issuer`: `verify_received_proof` returns whoever signed and leaves that comparison to its caller.
+        vti_trust_task_server::verify::verify_received_issuer(&self.resolver, received).await
     }
 
     async fn verify_grant(&self, received: &Value, type_uri: &str) -> Result<String, AppError> {
