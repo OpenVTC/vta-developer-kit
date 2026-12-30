@@ -148,7 +148,8 @@ interface and from the wrong-number case, or have the VTA's decline carry a mach
 `subject-unavailable`, and the connection stays `pending`. The next send waits as a renewal does (A14-3): a later `waitForGrant`
 waits within its own `timeoutSeconds` and answers `pending` if that is shorter. Any other refusal ends the connection with
 `denied`: the call that learns it fails with `malformed-request` or `unsupported-version` where the provider said that, otherwise
-with `not-connected` (reason `denied`), and later calls with the latter. Reason: a request that can never succeed must not look
+with `not-connected` (reason `denied`), and later calls with the latter. `requestAccess` tells the two apart with the same codes
+and leaves no connection behind, but for a `permissionDenied` (S4-2). Reason: a request that can never succeed must not look
 open for good, and the interface has a code for each side, so none is added; `denied` already covers a provider's refusal that is
 not the person's (S4-2). The Rust client has the same rule from its next release (after 0.17). `modules/connect-service` pins an
 earlier one, where any refusal of a held request ends it and reads as `declined`. Fallback: a reason of its own (`refused`).

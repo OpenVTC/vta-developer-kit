@@ -81,6 +81,29 @@ for (const [code, first] of [
   });
 }
 
+for (const [payload, code, reason] of [
+  [{ code: "unavailable", retryable: true }, "subject-unavailable", undefined],
+  [{ code: "internalError", retryable: false }, "subject-unavailable", undefined],
+  [{ code: "permissionDenied", retryable: true }, "subject-unavailable", undefined],
+  [{ code: "malformedRequest", retryable: false }, "malformed-request", undefined],
+  [{ code: "unsupportedVersion", retryable: false }, "unsupported-version", undefined],
+  [{ code: "hcp/grants/request:managementClientNotConfigured", retryable: false }, "not-connected", "denied"],
+  [{ code: "hcp/grants/request:somethingNew", retryable: false }, "not-connected", "denied"],
+] as const) {
+  test(`a first request answered with ${payload.code}, retryable ${payload.retryable}, fails with ${code} and leaves no connection`, async () => {
+    const w = await held();
+    w.refuse(payload);
+    await assert.rejects(w.kit.client.requestAccess({ ...REQUEST, target: { vta: w.vta.did } }), says(code, reason));
+    assert.equal(w.kit.client.connections().length, 1, "the one asked for before");
+  });
+}
+
+test("a first request that is put off says for how long", async () => {
+  const w = await held();
+  w.refuse({ code: "unavailable", retryable: true, retryAfter: new Date(w.clock.now() + 90_000).toISOString() });
+  await assert.rejects(w.kit.client.requestAccess({ ...REQUEST, target: { vta: w.vta.did } }), (e: { code?: string; retryAfter?: number }) => e.code === "rate-limited" && e.retryAfter === 90);
+});
+
 test("a decline still reads as the person's no", async () => {
   const w = await held();
   w.refuse({ code: "permissionDenied", retryable: false });

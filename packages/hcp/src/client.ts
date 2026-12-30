@@ -44,6 +44,7 @@ import {
   isRevocationCode,
   keepsHeldRequest,
   replyIsValid,
+  requestRefusal,
   requestIsValid,
   saysGrantIsGone,
   toHcpError,
@@ -312,8 +313,11 @@ export class HcpKitClient implements HcpClient {
       createIds: new Map(),
     };
     const reply = await this.#exchange(wire, vta, URI.request, payload, { thread: threadId });
-    // A request the provider cannot read leaves no connection behind; a refusal does (it is how the person's "no" reads).
-    if (reply.kind === "error" && !isPermissionDenied(reply.payload)) throw toHcpError(reply.payload, this.#clock.now());
+    // A refusal that passes, or a request the provider cannot take, leaves no connection behind; a `permissionDenied` does
+    // (it is how the person's "no" reads).
+    if (reply.kind === "error" && (keepsHeldRequest(reply.payload) || !isPermissionDenied(reply.payload))) {
+      throw requestRefusal(reply.payload, this.#clock.now());
+    }
     this.#slots.set(slot.id, slot);
     await this.#settle(slot, reply, true);
     return this.#describe(slot);
@@ -753,8 +757,7 @@ export class HcpKitClient implements HcpClient {
       if (!isPermissionDenied(reply.payload)) {
         // The request can never succeed. This call says why where a code of the interface does; later ones say it ended.
         this.#end(s, "denied");
-        const { code } = toHcpError(reply.payload, this.#clock.now());
-        throw code === "malformed-request" || code === "unsupported-version" ? new HcpError(code) : this.#endedError(s);
+        throw requestRefusal(reply.payload, this.#clock.now());
       }
       // The refusal is one code for a no, a timeout and an ended thread (request 0.3, "Errors"): the clock tells an
       // expiry from the rest. Only a provider that says so (`details.reason`) separates a policy denial from a "no".

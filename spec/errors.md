@@ -25,11 +25,14 @@ HCP's nine Core errors (HCP 5.5) keep their HCP names. Six are the kit's own (no
 `not-connected` reasons: `pending`, `unconfirmed`, `denied` (a wrong number, the provider's policy, or another refusal of the
 request that asking again does not change), `relinquished`, `unknown-connection`.
 
-A request the person has not decided: `subject-unavailable`, `rate-limited` and `unreachable` pass, the connection is still
-`pending`, and `waitForGrant` may be called again. Any other error from `waitForGrant` is lasting: the connection has ended.
+A request for access: `subject-unavailable`, `rate-limited` and `unreachable` pass. From `waitForGrant` the connection is still
+`pending` and the call may be repeated; from `requestAccess` there is no connection yet, and the application may ask again later
+(after `unreachable` the first request may have arrived all the same). Any other error is lasting: from `waitForGrant` the
+connection has ended, and from `requestAccess` the same request will be refused again.
 
 Provider-side HCP errors never carry the access token, and neither does any kit error: messages are fixed strings per
 code (see `spec/errors.json`).
 
 What a caller can read is the kit's `code` from the table, with `reason` or `retryAfter` where they apply. The wire code, `message`
-and `details` a provider sent are not available: a code the kit does not know is `subject-unavailable`.
+and `details` a provider sent are not available: a code the kit does not know is `subject-unavailable`, or `not-connected`
+(reason `denied`) when it refuses a request for access and is not marked `retryable`.
