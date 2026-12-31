@@ -7,7 +7,9 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 
 import { ed25519 } from "@noble/curves/ed25519.js";
-import { canonicalize, signerFromPrivateKey, signTrustTask, toMultibase, type Signer } from "@openvtc/trust-tasks-proof";
+import { sha384 } from "@noble/hashes/sha2.js";
+import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
+import { canonicalBytes, canonicalize, signerFromPrivateKey, signTrustTask, toMultibase, type Signer } from "@openvtc/trust-tasks-proof";
 
 import type { VirtualClock } from "../clock.js";
 import { iso } from "../clock.js";
@@ -96,11 +98,15 @@ export class FakeVta {
   pusher: ((doc: Doc) => Promise<void>) | undefined;
   readonly acks: Doc[] = [];
   readonly #docKey: string;
+  readonly #pqKey: string;
+  readonly #pqSecret: Uint8Array;
+  /** A hybrid VTA signs with Ed25519 and ML-DSA-65: each document carries two proofs. */
+  readonly #hybrid: boolean;
   readonly #didDoc: DidDocument;
 
   constructor(
     readonly clock: VirtualClock,
-    opts: { did?: string; seed?: number; services?: unknown[] } = {},
+    opts: { did?: string; seed?: number; services?: unknown[]; hybrid?: boolean } = {},
   ) {
     this.did = opts.did ?? "did:web:vta.example.com";
     this.signingKey = new Uint8Array(32).fill(opts.seed ?? 0x11);
@@ -109,12 +115,19 @@ export class FakeVta {
     this.encPub = ed25519.utils.toMontgomery(this.sigPub);
     const base = signerFromPrivateKey("ed25519", this.signingKey);
     this.#docKey = `${this.did}#key-1`;
+    this.#pqKey = `${this.did}#key-5`;
+    this.#hybrid = opts.hybrid ?? false;
+    const pq = ml_dsa65.keygen(this.signingKey);
+    this.#pqSecret = pq.secretKey;
     // The VTA signs as its own DID (not a did:key), so the client must resolve its document to verify the proof.
     this.signer = { curve: "ed25519", verificationMethod: this.#docKey, did: this.did, sign: (h) => base.sign(h) };
     this.#didDoc = {
       id: this.did,
-      verificationMethod: [{ id: this.#docKey, type: "Multikey", controller: this.did, publicKeyMultibase: toMultibase(new Uint8Array([0xed, 0x01, ...this.sigPub])) }],
-      authentication: [this.#docKey],
+      verificationMethod: [
+        { id: this.#docKey, type: "Multikey", controller: this.did, publicKeyMultibase: toMultibase(new Uint8Array([0xed, 0x01, ...this.sigPub])) },
+        ...(this.#hybrid ? [{ id: this.#pqKey, type: "Multikey", controller: this.did, publicKeyMultibase: toMultibase(new Uint8Array([0x91, 0x24, ...pq.publicKey])) }] : []),
+      ],
+      authentication: this.#hybrid ? [this.#docKey, this.#pqKey] : [this.#docKey],
       service: opts.services ?? [
         { id: "#tsp", type: "TSPTransport", serviceEndpoint: "did:web:mediator.example.com" },
         { id: "#didcomm", type: "DIDCommMessaging", serviceEndpoint: [{ uri: "did:web:mediator.example.com" }] },
@@ -196,7 +209,14 @@ export class FakeVta {
   // ── Documents ────────────────────────────────────────────────────────────
 
   #sign<P>(doc: Doc & { payload: P }): Doc {
-    return signTrustTask(doc, this.signer, { created: new Date(this.clock.now()) }) as Doc;
+    const signed = signTrustTask(doc, this.signer, { created: new Date(this.clock.now()) }) as Doc;
+    if (!this.#hybrid || Array.isArray(signed.proof) || !signed.proof) return signed;
+    const { proof, ...body } = signed;
+    const { proofValue: _v, ...ed } = proof;
+    const config = { ...ed, cryptosuite: "mldsa65-jcs-2024", verificationMethod: this.#pqKey };
+    const hash = new Uint8Array([...sha384(canonicalBytes(config)), ...sha384(canonicalBytes(body))]);
+    const proofValue = `u${Buffer.from(ml_dsa65.sign(hash, this.#pqSecret)).toString("base64url")}`;
+    return { ...signed, proof: [proof, { ...config, proofValue }] } as Doc;
   }
 
   #reply(request: Doc, payload: unknown, type = `${request.type}#response`): Doc {
