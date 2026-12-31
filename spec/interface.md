@@ -38,9 +38,10 @@ Governance operations are not here; they belong to the person's Management Clien
 is not an access token and holds none. No operation returns, logs, or puts in an error or event an access token.
 
 ```
-ConnectionInfo { id, state, confirmed, label, vta, endedReason?, access?, expiresAt? }
+ConnectionInfo { id, state, confirmed, label, vta, matchNumber?, endedReason?, access?, expiresAt? }
   state:        "pending" | "granted" | "ended"
   confirmed:    boolean            (false on every new connection)
+  matchNumber:  four decimal digits                          (state = pending only; see "The match number")
   endedReason:  "declined" | "denied" | "expired" | "revoked" | "relinquished"     (state = ended only)
   access:       { categories[], purposes[], actions[] }   actions are "read" and "write"   (state = granted)
   expiresAt:    Unix seconds, the grant's end            (state = granted)
@@ -50,9 +51,23 @@ Life of a connection: pending, granted, ended. It ends on a "no" (`declined`), a
 (`expired`), revocation (`revoked`) or relinquishment (`relinquished`). A wrong number denies the request, so the
 application sees it as not connected. Ended is final; a new connection needs a new `requestAccess`.
 
-The interface is the same for the code shown, the VTA known and the number: those belong to the connect scan (step 4)
-and one scan (step 10), which add a variant to `requestAccess`'s `target` (`{ vta }` is the only one in 0.1). The match
-number is Keyring's convention and is **not** part of the interface (`spec/vectors/` tests compatibility only).
+The interface is the same for the code shown and the VTA known: a code belongs to the connect scan (step 4) and one scan
+(step 10), which add a variant to `requestAccess`'s `target` (`{ vta }` is the only one in 0.1).
+
+## The match number
+
+Some wallets (Tessero Keyring) ask the person to type a four-digit number before they can approve a request. So a
+**pending** connection carries `matchNumber`, from `requestAccess` on, and a granted or ended one does not.
+
+- **The application MUST show it to the person while the connection is pending**, before or while it waits, for example
+  "If your wallet asks for a number, type 4821". Without it the person cannot approve in such a wallet. A wrong number
+  usually ends the request: the wallet gives one try.
+- It is computed by the client, not sent by the VTA: the first 4 bytes of
+  `SHA-256(UTF-8(threadId) || 0x00 || UTF-8(clientVid))` as an unsigned big-endian integer, modulo 10000, in 4 digits
+  with leading zeros. `threadId` is the grant request's thread and `clientVid` the client identity that issued it; the
+  wallet computes the same from the consent request it receives (`spec/vectors/match-number.json`).
+- It is a comparison, not a secret and not authentication: whoever sees the thread and the identity can compute it. The
+  application never asks for it back and never checks it.
 
 ## Inputs and outputs
 
@@ -96,7 +111,9 @@ Times are Unix seconds. **Assumption:** integers, not RFC 3339 strings (see `doc
 3. **`waitForGrant`** waits at most `timeoutSeconds` (default 30) and returns the connection: `granted`, or still
    `pending` if the person has not decided (call it again). It fails with `declined` after a "no", `not-connected`
    (reason `denied`) after a wrong number, and `expired` when the request's hold (provider policy, 300 seconds from the
-   request in the fake) passes undecided. `subject-unavailable`, `rate-limited` and `unreachable` pass: the connection
+   request in the fake) passes undecided. **A wrong number is told apart from a "no" only when the provider says which it
+   was.** A VTI VTA does not (a refusal's cause is never on the wire), so there a wrong number reads `declined`; an
+   application's message for `declined` should allow for both. `subject-unavailable`, `rate-limited` and `unreachable` pass: the connection
    is still `pending`; call it again. Any other refusal of the request ends the connection as `denied`, so that a request
    that can never succeed does not look open.
 4. **Refusal is uniform.** A request outside the grant (a category or purpose it does not cover, an action it does not

@@ -27,6 +27,14 @@
       { "call": "requestAccess", "as": "c1", "with": { "target": { "vta": "did:web:vta.example.com" }, "label": "Trip planner", "categories": ["travel_preferences"], "purposes": ["https://purposes.example/travel-booking"], "actions": ["read"] },
         "expect": { "ok": { "state": "pending", "confirmed": false, "label": "Trip planner", "vta": "did:web:vta.example.com" } } }
     ] },
+    { "id": "a-pending-connection-carries-the-match-number-and-a-granted-one-does-not", "steps": [
+      { "call": "requestAccess", "as": "c1", "with": { "target": { "vta": "did:web:vta.example.com" }, "label": "Trip planner", "categories": ["travel_preferences"], "purposes": ["https://purposes.example/travel-booking"], "actions": ["read"] },
+        "expect": { "ok": { "state": "pending", "matchNumber": { "$fourDigits": true } } } },
+      { "call": "waitForGrant", "on": "c1", "with": { "timeoutSeconds": 1 }, "expect": { "ok": { "state": "pending", "matchNumber": "$c1.matchNumber" } } },
+      { "call": "connections", "expect": { "ok": [ { "matchNumber": "$c1.matchNumber" } ] } },
+      { "provider": "decide", "on": "c1", "decision": "approve" },
+      { "call": "waitForGrant", "on": "c1", "expect": { "ok": { "state": "granted", "matchNumber": { "$absent": true } } } }
+    ] },
     { "id": "request-with-no-category-is-malformed", "steps": [
       { "call": "requestAccess", "with": { "target": { "vta": "did:web:vta.example.com" }, "label": "Trip planner", "categories": [], "purposes": ["https://purposes.example/travel-booking"], "actions": ["read"] }, "expect": { "error": "malformed-request" } }
     ] },

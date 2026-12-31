@@ -103,6 +103,11 @@ impl Inner {
             confirmed: r.confirmed,
             label: r.label.clone(),
             vta: r.vta.clone(),
+            // Made up: the fake has no thread or client identity to compute a number from.
+            match_number: (r.state == State::Pending).then(|| {
+                let seq: u64 = r.id.0.trim_start_matches("conn-").parse().unwrap_or_default();
+                format!("{:04}", (r.issued_at + seq * 4271) % 10_000)
+            }),
             ended_reason: r.ended,
             access: (r.state == State::Granted).then(|| r.access.clone()),
             expires_at: if r.state == State::Granted { r.expires_at } else { None },

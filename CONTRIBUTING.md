@@ -16,7 +16,8 @@ Rules from the note that shape every change:
 4. A handle is opaque. No operation returns, logs, or puts in an error or event an access token (§3.2).
 5. Server-side libraries hold the application's keys and tokens. **Demo and example sources hold no task URI, key or
    token**; a test scans for them.
-6. The match number is Keyring's convention and is not part of the interface (§3.3). Vectors test compatibility.
+6. The match number is Keyring's convention; the interface carries it on a pending connection so that the application can
+   show it (`spec/interface.md`, "The match number"). The design note's §3.3 predates this. Vectors test compatibility.
 
 ## Assume and flag
 

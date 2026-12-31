@@ -221,6 +221,10 @@ export function subset(want: Json, got: Json | undefined, where: string): void {
   if (Array.isArray(want)) {
     if (!Array.isArray(got) || got.length !== want.length) throw new Error(`${where}: wanted ${JSON.stringify(want)}, got ${JSON.stringify(got)}`);
     want.forEach((w, i) => subset(w, got[i], `${where}[${i}]`));
+  } else if (want && typeof want === "object" && "$fourDigits" in want) {
+    if (typeof got !== "string" || !/^[0-9]{4}$/.test(got)) throw new Error(`${where}: wanted four digits, got ${JSON.stringify(got)}`);
+  } else if (want && typeof want === "object" && "$absent" in want) {
+    if (got !== undefined) throw new Error(`${where}: wanted nothing, got ${JSON.stringify(got)}`);
   } else if (want && typeof want === "object") {
     if (!got || typeof got !== "object" || Array.isArray(got)) throw new Error(`${where}: wanted an object, got ${JSON.stringify(got)}`);
     for (const [k, w] of Object.entries(want)) subset(w, (got as { [k: string]: Json })[k], `${where}.${k}`);

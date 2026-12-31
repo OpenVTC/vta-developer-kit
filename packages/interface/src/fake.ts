@@ -73,6 +73,8 @@ export function createFake(): { client: HcpClient; provider: ProviderControl } {
     confirmed: r.confirmed,
     label: r.label,
     vta: r.vta,
+    // Made up: the fake has no thread or client identity to compute a number from (and runs in a browser).
+    ...(r.state === "pending" ? { matchNumber: String((r.issuedAt + Number(r.id.slice(5)) * 4271) % 10000).padStart(4, "0") } : {}),
     ...(r.endedReason !== undefined ? { endedReason: r.endedReason } : {}),
     ...(r.state === "granted" ? { access: structuredClone(r.access), expiresAt: r.expiresAt as number } : {}),
   });
