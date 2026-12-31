@@ -201,6 +201,9 @@ fn lib_to_kit(e: &LibError) -> HcpError {
         | LibError::InvalidRequest { .. }
         | LibError::ThreadInUse { .. } => HcpError::new(ErrorCode::MalformedRequest),
         LibError::Refused { code, .. } => code_of(code),
+        // The VTA refused a renewal, a check or a held request only for now: the connection stays, and a later call asks
+        // again (after the library's wait).
+        LibError::PutOff { .. } => HcpError::new(ErrorCode::SubjectUnavailable),
         LibError::NoAnswer(_) | LibError::Connect(_) => HcpError::new(ErrorCode::Unreachable),
         _ => HcpError::new(ErrorCode::SubjectUnavailable),
     }

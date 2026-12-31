@@ -9,13 +9,27 @@ job) needs no VTI checkout.
 | `crates/vta-kit-signin` (step 7, Rust sign-in) | the inbound-cookie change on `vti-oob-server`'s `HttpContext` (`with_cookies`, `cookie`), from the OIDC work (VTI PR #3389) | `vti-oob-server`, `vti-common`, `vti-trust-task-server`, `vti-specs-core`, `vta-sdk` (features `proof-verify`, `client`) |
 | `modules/connect-service` (step 13) | `vta-hcp-client` with persistent grants and the `test-support` feature (native HCP client, VTI PR #3390 and its follow-ups) | `vta-hcp-client` |
 
-## Current pin (2026-12-29)
+## Current pin (2026-12-30)
 
-Both crates are pinned to VTI `main` commit `0f56ced49af907a19ac5e35b9dbd401a045d267d` (#3604), at
+Both crates are pinned to VTI `main` commit `ffca43e06f47a39f32f93de7fe4df023c1592711` (#3623), at
 `https://github.com/OpenVTC/verifiable-trust-infrastructure`. `crates/vta-kit-signin/Cargo.toml` and
 `modules/connect-service/Cargo.toml` name that URL and commit, so cargo fetches it: no local VTI checkout is needed.
 
-What changed for the kit since the previous pin (`30c92508b`, #3449, 114 commits earlier):
+What changed for the kit since the previous pin (`0f56ced49`, #3604, 15 commits earlier):
+
+- **A renewal refused only for now keeps the grant** (#3623). Up to the previous pin, `vta-hcp-client` ended a kept grant and
+  deleted its sealed record on any refusal of a renewal, `unavailable` included. Now only a final refusal (the grant revoked,
+  expired, past its renewal horizon or not this client's) ends it; any other fails that call with `HcpError::PutOff` and is
+  asked again on a later use. The same holds for the check of a grant restored after a restart, and a held request refused
+  `unavailable` stays held. The connect service reads `PutOff` as `subject-unavailable`.
+- The other changes to the crates below (in `vti-common`'s ACL entries and in `vta-sdk`'s signing) needed no change here.
+
+The lock files also take `affinidi-did-resolver-cache-sdk` 0.11.8, `affinidi-did-resolver-traits` 0.3.1 and `affinidi-did-webs`
+0.17.1, which VTI now requires.
+
+#3623's own `CI` run on `main` was cancelled by the next push; its pull request's `CI` run passed.
+
+The pin before that, `0f56ced49`, moved from `30c92508b` (#3449, 114 commits earlier):
 
 - **A signed document is its `issuer`'s, or it is refused** (VTI `683d8a102`). VTI's `verify_received_proof` returns whoever
   signed, as it always has, and leaves the comparison with `issuer` to its caller; the new `verify_received_issuer` makes it.
@@ -24,8 +38,7 @@ What changed for the kit since the previous pin (`30c92508b`, #3449, 114 commits
   calls `Crypto::verify_authentication` itself is now covered too.
 - `vta-hcp-client` 0.13 to 0.17: revocation notices and scan answers go through the same check, `hcp/grants/vta-answer/0.1` is a
   pinned task, and its `hcp-connect` link reader refuses `_exp` (VTI-LNK-145). The connect service needed no code change.
-- The lock files take `affinidi-messaging-sdk` 0.60, `affinidi-messaging-delivery` 0.4 and `affinidi-tdk` 0.62, which VTI now
-  requires. Nothing else in them moved.
+- The lock files took `affinidi-messaging-sdk` 0.60, `affinidi-messaging-delivery` 0.4 and `affinidi-tdk` 0.62.
 
 To move the pin, use a commit on VTI `origin/main` whose CI passed, not a branch name:
 
@@ -36,7 +49,8 @@ scripts/pin-vti.sh --url https://github.com/OpenVTC/verifiable-trust-infrastruct
 git add -A && git commit -s -m "build: move the VTI pin"
 ```
 
-The first cargo command in each crate moves the lock file: the VTI crates, and only what they newly require. A plain
+The first cargo command in each crate moves the lock file: the VTI crates, and only what they newly require. If cargo
+reports `failed to select a version`, name the crate it locked in `cargo update -p <crate>` in that directory, and only that. A plain
 `cargo update` also takes every other crate to its latest release; leave that to Dependabot, which waits a week.
 Then read VTI's changes to the crates in the table above. A build that passes is not enough: VTI added
 `verify_received_issuer` beside the function the kit called, and nothing failed to compile.
