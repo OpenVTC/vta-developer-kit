@@ -5,8 +5,9 @@
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { sha256, sha384, sha512 } from "@noble/hashes/sha2.js";
 import { ml_dsa44, ml_dsa65, ml_dsa87 } from "@noble/post-quantum/ml-dsa.js";
-import { base58, base64urlnopad } from "@scure/base";
+import { base64urlnopad } from "@scure/base";
 import { jcsCanonicalize, resolveRelationshipKey, type DidDocument, type DidDocumentResolver, type VerificationMethod } from "@openvtc/rp-sdk";
+import { base58Length, decodeBase58 } from "./base58.js";
 import type { Json } from "./wire.js";
 
 export type ProofPurpose = "authentication" | "assertionMethod";
@@ -30,8 +31,8 @@ const SUITES: ReadonlyMap<string, Suite> = new Map([
 /** Most proofs one document may carry. */
 const MAX_PROOFS = 8;
 
-/** The longest key or signature is an ML-DSA-87 signature, 4,627 bytes. Base58 takes quadratic time, so more is not decoded. */
-const MAX_MULTIBASE = 6_500;
+/** The longest key or signature is an ML-DSA-87 signature. */
+const MAX_BYTES = 4_627;
 
 /** Most keys read from one relationship of a DID document. */
 const MAX_LISTED_KEYS = 32;
@@ -149,8 +150,8 @@ export function publicKeyOf(multikey: string, cryptosuite: string): Uint8Array {
 
 /** Multibase base58btc (`z`) or base64url without padding (`u`), the two that proofs and keys use. */
 function decodeMultibase(text: string): Uint8Array {
-  if (text.length > MAX_MULTIBASE) throw new Error("too long");
-  if (text.startsWith("z")) return base58.decode(text.slice(1));
+  if (text.length > 1 + base58Length(MAX_BYTES)) throw new Error("too long");
+  if (text.startsWith("z")) return decodeBase58(text.slice(1), MAX_BYTES);
   if (text.startsWith("u")) return base64urlnopad.decode(text.slice(1));
   throw new Error("not base58btc or base64url multibase");
 }
