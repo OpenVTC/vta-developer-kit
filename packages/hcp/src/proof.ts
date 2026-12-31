@@ -37,7 +37,7 @@ const MAX_PROOFS = 8;
 /** The longest key or signature is an ML-DSA-87 signature, 4,627 bytes. Base58 takes quadratic time, so more is not decoded. */
 const MAX_MULTIBASE = 6_500;
 
-/** Most keys read from one relationship of a DID document. */
+/** Most entries of one relationship of a DID document. One listed twice counts twice. */
 const MAX_LISTED_KEYS = 64;
 /** Most of them that may be long, as post-quantum keys are. */
 const MAX_LONG_KEYS = 8;
@@ -136,14 +136,14 @@ export async function verifyProof(doc: Doc, expectedIssuer: string, resolve: (di
  * The suites an issuer that declares the `pq` posture must sign with: each one it lists a key for under `purpose`
  * (`vta/dids/_shared/0.5` §21, SPEC §4.7.4 "published-algorithm rule"). Without it, removing the ML-DSA proof goes unnoticed.
  *
- * A key that is listed more than once is read once. Throws for more than `MAX_LISTED_KEYS` keys or `MAX_LONG_KEYS` long ones, before any is decoded, and for an ML-DSA key in a JWK,
+ * Throws for more than `MAX_LISTED_KEYS` keys or `MAX_LONG_KEYS` long ones, before any is decoded, and for an ML-DSA key in a JWK,
  * which the kit does not read.
  */
 function requiredSuites(document: DidDocument, purpose: Purpose): string[] {
   if (document.cryptoPosture !== "pq") return [];
-  const ids = new Set((document[purpose] ?? []).map((e) => absolute(document.id ?? "", typeof e === "string" ? e : (e as { id?: unknown } | null)?.id)));
-  if (ids.size > MAX_LISTED_KEYS) throw new Error(`more than ${MAX_LISTED_KEYS} keys`);
-  const methods = [...ids].map((id) => methodIn(document, id, purpose));
+  const ids = (document[purpose] ?? []).map((e) => absolute(document.id ?? "", typeof e === "string" ? e : (e as { id?: unknown } | null)?.id));
+  if (ids.length > MAX_LISTED_KEYS) throw new Error(`more than ${MAX_LISTED_KEYS} keys`);
+  const methods = ids.map((id) => methodIn(document, id, purpose));
   const isLong = (mb: unknown) => typeof mb === "string" && mb.length > LONG_KEY_CHARS;
   if (methods.filter((m) => isLong(m?.["publicKeyMultibase"])).length > MAX_LONG_KEYS) throw new Error(`more than ${MAX_LONG_KEYS} keys of over ${LONG_KEY_CHARS} characters`);
   const keys = methods.map((method) => {

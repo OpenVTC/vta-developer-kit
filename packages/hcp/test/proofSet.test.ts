@@ -127,14 +127,16 @@ test("a signer that declares the pq posture must send a proof for each ML-DSA ke
   assert.equal(await check(answer, { ...pq, verificationMethod: [edKey, renewed], authentication: [edKey!.id, renewed.id] }), false, "a proof by a key it does not list");
 });
 
-test("each listed key of a pq signer is read once, up to 64 keys", async () => {
+test("up to 64 listed keys of a pq signer are read, repeated ones included", async () => {
   const { answer, document, check } = await answered();
   const [edKey, pqKey] = document.verificationMethod as { id: string }[];
   const pq = (...ids: string[]): DidDocument => ({ ...document, cryptoPosture: "pq", authentication: [edKey!.id, pqKey!.id, ...ids] });
   const others = (n: number) => Array.from({ length: n }, (_, i) => `#other-${i}`);
-  const start = performance.now();
-  assert.ok(await check(answer, pq(...Array<string>(20_000).fill(pqKey!.id))));
-  assert.ok(performance.now() - start < 2_000);
+  const again = (n: number, id: string) => Array<string>(n).fill(id);
+  assert.ok(await check(answer, pq(...again(62, edKey!.id))));
+  assert.equal(await check(answer, pq(...again(63, edKey!.id))), false);
+  assert.ok(await check(answer, pq(...again(7, pqKey!.id))));
+  assert.equal(await check(answer, pq(...again(8, pqKey!.id))), false, "a ninth long key");
   assert.ok(await check(answer, pq(...others(62))));
   assert.equal(await check(answer, pq(...others(63))), false);
   const long = (n: number, characters: number): DidDocument => {

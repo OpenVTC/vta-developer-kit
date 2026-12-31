@@ -34,7 +34,7 @@ const MAX_PROOFS = 8;
 /** The longest key or signature is an ML-DSA-87 signature. */
 const MAX_BYTES = 4_627;
 
-/** Most keys read from one relationship of a DID document. */
+/** Most entries of one relationship of a DID document. One listed twice counts twice. */
 const MAX_LISTED_KEYS = 64;
 /** Most of them that may be long, as post-quantum keys are. */
 const MAX_LONG_KEYS = 8;
@@ -84,14 +84,14 @@ export async function verifyProofs(doc: Json, purpose: ProofPurpose, resolver: D
  * The suites an issuer that declares the `pq` posture must sign with: each one it lists a key for under `purpose`
  * (`vta/dids/_shared/0.5` §21, SPEC §4.7.4 "published-algorithm rule"). Without it, removing the ML-DSA proof goes unnoticed.
  *
- * A key that is listed more than once is read once. Throws for more than `MAX_LISTED_KEYS` keys or `MAX_LONG_KEYS` long ones, before any is decoded, and for an ML-DSA key in a JWK,
+ * Throws for more than `MAX_LISTED_KEYS` keys or `MAX_LONG_KEYS` long ones, before any is decoded, and for an ML-DSA key in a JWK,
  * which the kit does not read.
  */
 function requiredSuites(document: DidDocument, purpose: ProofPurpose): string[] {
   if ((document as Json).cryptoPosture !== "pq") return [];
-  const ids = new Set((document[purpose] ?? []).map((entry) => absolute(document, typeof entry === "string" ? entry : entry.id)));
-  if (ids.size > MAX_LISTED_KEYS) throw new Error(`more than ${MAX_LISTED_KEYS} keys`);
-  const methods = [...ids].map((id) => methodIn(document, id, purpose));
+  const ids = (document[purpose] ?? []).map((entry) => absolute(document, typeof entry === "string" ? entry : entry.id));
+  if (ids.length > MAX_LISTED_KEYS) throw new Error(`more than ${MAX_LISTED_KEYS} keys`);
+  const methods = ids.map((id) => methodIn(document, id, purpose));
   if (methods.filter((m) => (m?.publicKeyMultibase?.length ?? 0) > LONG_KEY_CHARS).length > MAX_LONG_KEYS) throw new Error(`more than ${MAX_LONG_KEYS} keys of over ${LONG_KEY_CHARS} characters`);
   const keys = methods.map((method) => {
     if (method?.publicKeyJwk?.kty === "AKP") throw new Error("an ML-DSA key in a JWK");
