@@ -72,7 +72,7 @@ export type Leg = "tsp" | "didcomm";
 /** What the host supplies to reach a VTA. */
 export interface HcpClientConfig {
   identity: ClientIdentity;
-  /** The VTA's DID document. Called only after the DID meets the host rules. */
+  /** The VTA's DID document. Called only after the DID meets the host rules. Return the document whole: without its `cryptoPosture` member, a missing ML-DSA proof is not noticed. */
   resolveDid(did: string): Promise<DidDocument>;
   /** Open a wire to the VTA on `leg`, through `mediator`. Called only after every host named met the rules. */
   connect(target: { vtaDid: string; leg: Leg; mediator: string; document: DidDocument }): Promise<HcpWire>;

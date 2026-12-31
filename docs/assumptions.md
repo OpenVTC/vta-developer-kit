@@ -120,7 +120,8 @@ wins over this file.
 - **Assumption: the `pq` posture is read for signatures only.** A signer whose DID document declares `cryptoPosture: "pq"` must send
   a proof for each ML-DSA suite it lists a key for. VTI (`affinidi-did-common`, `posture.rs`) also lowers a declared `pq` when the
   document's messaging keys or services do not match it, and then accepts one Ed25519 proof; the kit refuses it. That is the
-  strict side, and it concerns only a document that contradicts itself. Fallback: port the whole reading into `requiredSuites`.
+  strict side, and it concerns only a document that contradicts itself. Fallback: port the whole reading into `requiredSuites`,
+  here and in `packages/signin`, which has the same rules.
 - **VTI-LNK-060** read in `dtgwg-vti-spec` `spec/07a-links.md`; the `vta-answer` task in `spec/vta-answer-task`
   (`a3c3f1c35`), including "what the site checks" and its rule that a signed answer is the only kind that counts.
 - **The grant store** mirrors `vta-sdk/src/session/records.rs` and `vta-hcp-client/src/grants.rs` on `feat/hcp-2`

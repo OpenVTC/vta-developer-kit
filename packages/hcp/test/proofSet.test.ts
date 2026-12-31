@@ -106,9 +106,9 @@ test("a proof that was made in the future, or has expired, refuses the document"
     const doc = { ...body, proof: { ...config, proofValue: toMultibase(ed25519.sign(hash, vta.signingKey)) } } as unknown as Doc;
     return verifyProof(doc, vta.did, async () => document, () => Date.parse(NOW));
   };
-  for (const ok of [{}, { created: NOW }, { created: "2026-11-25T11:01:00+01:00" }, { created: "2026-11-25T10:00:00.123Z" }, { created: NOW, expires: NOW }]) assert.ok(await accepted(ok), JSON.stringify(ok));
+  for (const ok of [{}, { created: NOW }, { created: "2026-11-25T11:01:00+01:00" }, { created: "2026-11-25T10:00:00.123Z" }, { created: NOW, expires: "2026-11-25T10:00:01Z" }]) assert.ok(await accepted(ok), JSON.stringify(ok));
   for (const created of ["2026-11-25T10:01:01Z", "2026-02-30T10:00:00Z", "2026-13-01T10:00:00Z", "2026-11-25T10:00:00", "yesterday"]) assert.equal(await accepted({ created }), false, created);
-  for (const expires of ["2026-11-25T09:59:59Z", "2027-02-30T10:00:00Z", "never"]) assert.equal(await accepted({ created: NOW, expires }), false, expires);
+  for (const expires of [NOW, "2026-11-25T09:59:59Z", "2027-02-30T10:00:00Z", "never"]) assert.equal(await accepted({ created: NOW, expires }), false, expires);
 });
 
 test("a signer that declares the pq posture must send a proof for each ML-DSA key it lists", async () => {
