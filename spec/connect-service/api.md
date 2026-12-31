@@ -31,6 +31,7 @@ The body is the interface's input with the connection named in `connection` (the
 | Operation | Body | Result |
 |---|---|---|
 | `requestAccess` | `AccessRequest` (`target.vta`, `label`, `categories`, `purposes`, `actions`) | `ConnectionInfo` |
+| `requestAccessPersistent` | as `requestAccess` (`grantType` absent or `persistent`) | `ConnectionInfo` |
 | `waitForGrant` | `connection`, `timeoutSeconds?` (default 30, at most 120) | `ConnectionInfo` |
 | `query` | `connection`, `category?`, `purpose` | `QueryResult` |
 | `getEntry` | `connection`, `ref`, `purpose` | `EntryResult` |
@@ -48,6 +49,20 @@ The body is the interface's input with the connection named in `connection` (the
 The rules of `spec/interface.md` hold as written: a new connection is unconfirmed, and until `confirm` reads are display
 only and writes fail `not-connected` (reason `unconfirmed`) with nothing sent to the VTA; errors carry one fixed message;
 a request outside the grant is `scope-denied` whatever the reason.
+
+**Grants to keep.** `requestAccess` is temporary only, as in the interface: `grantType: "persistent"` there is
+`not-supported`. `requestAccessPersistent` is one operation beside the interface, as the TypeScript client's
+`requestAccessPersistent`. The person decides separately whether to keep the grant. A kept one has `persistent: true` on
+its `ConnectionInfo` and no `expiresAt` unless the grant names an end. `readGrant` also omits `expiresAt` for a grant with
+none. Its token is renewed by the service with the client's key, with a `renewed` event. A renewal the VTA refuses only for
+now fails that call with `subject-unavailable` and the connection stays `granted`; one refused for good ends the connection,
+and that call and every later one say how (`expired`, or `revoked`). One they did not keep is an ordinary temporary grant.
+The VTA issues nothing on the approval alone: it waits for that choice until `electBy`, the request's hold plus the VTA's
+election window (5 minutes by default, 1 to 60), and then issues the grant temporary. So such a request can stay `pending`
+after it is approved, for up to 10 minutes by default. Call `waitForGrant` again: it is what asks the VTA about a held
+request (`connections` reports what was last heard). The service keeps it pending for its hold
+plus `--election-window-seconds` (3600, the longest a VTA allows), so the VTA's answer ends it. A wallet with no election
+screen cannot elect: its approval becomes a temporary grant at `electBy`.
 
 **Events.** `onEvent` is a cursor, not a callback. With no `after`, it starts a subscription: `{"events": [], "cursor": n}`.
 With `after: n` it answers the events after `n` (waiting up to `waitSeconds` for one) and the cursor to ask from next. An
@@ -72,7 +87,6 @@ end reads as `expired`.
 
 ## What is not here
 
-- A persistent grant (`grantType: "persistent"`) is `not-supported`, as in the interface.
 - A connection by a code shown (the connect scan, one scan) is not offered: the target is a VTA the application names.
   Wrong numbers (`denied` after a number) therefore cannot arise.
 - `rate-limited`'s `retryAfter` is not reported: the Rust library does not carry the VTA's value through its error

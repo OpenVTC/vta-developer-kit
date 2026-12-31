@@ -63,11 +63,16 @@ fn run(case: &Value) -> Result<(), String> {
             match p {
                 "decide" => {
                     let id = id_of(s, &vars).map_err(here)?;
-                    rig.control(
-                        "decide",
-                        &json!({ "index": index_of(&api, &id), "decision": s["decision"] }),
-                    );
+                    let mut body = json!({ "index": index_of(&api, &id), "decision": s["decision"] });
+                    if let Some(seconds) = s.get("expiresInSeconds") {
+                        body["expiresInSeconds"] = seconds.clone();
+                    }
+                    rig.control("decide", &body);
                 }
+                // Real time: the wait after a refusal for now is the library's own clock.
+                "pause" => std::thread::sleep(std::time::Duration::from_secs_f64(
+                    s["seconds"].as_f64().unwrap_or_default(),
+                )),
                 "revoke" | "revokeQuietly" => {
                     let id = id_of(s, &vars).map_err(here)?;
                     let wait = p == "revoke" && s["wait"] != json!(false);
@@ -154,7 +159,7 @@ fn run(case: &Value) -> Result<(), String> {
         if let Some(name) = s["as"].as_str()
             && reply.status == 200
         {
-            if op == "requestAccess" {
+            if op == "requestAccess" || op == "requestAccessPersistent" {
                 api.ids
                     .lock()
                     .unwrap()

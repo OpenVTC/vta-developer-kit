@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import http.client
+import ipaddress
 import json
 import os
 import urllib.error
+import urllib.parse
 import urllib.request
 from typing import Any, Iterable, Optional
 
@@ -39,6 +41,19 @@ def _error_of(status: int, body: Any) -> ConnectError:
                         err.get("retryAfter"), status)
 
 
+def _is_loopback(url: str) -> bool:
+    """Whether `url` is plain HTTP to `localhost` or a loopback address: the host is parsed, not matched as a prefix."""
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme != "http" or parts.username is not None or parts.password is not None:
+        return False
+    if parts.hostname == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(parts.hostname or "").is_loopback
+    except ValueError:
+        return False
+
+
 class ConnectClient:
     """A client of one connect service.
 
@@ -46,8 +61,7 @@ class ConnectClient:
     """
 
     def __init__(self, base_url: str, secret: str, timeout: float = DEFAULT_TIMEOUT):
-        if not base_url.startswith("http://127.") and not base_url.startswith("http://localhost") \
-                and not base_url.startswith("http://[::1]"):
+        if not _is_loopback(base_url):
             # The service serves loopback only; a URL that is not one is a mistake, and the secret would cross a network.
             raise ValueError("the connect service is on loopback: use a http://127.0.0.1:<port> URL")
         self._base = base_url.rstrip("/")
@@ -117,6 +131,15 @@ class ConnectClient:
         """Ask the person, through their VTA. Returns a pending connection; see `wait_for_grant`."""
         return self.call("requestAccess", {"target": {"vta": vta}, "label": label, "categories": list(categories),
                                            "purposes": list(purposes), "actions": list(actions)})
+
+    def request_access_persistent(self, vta: str, label: str, categories: Iterable[str], purposes: Iterable[str],
+                                  actions: Iterable[str] = ("read",)) -> dict:
+        """Ask for a connection to keep. The person decides separately whether to keep it: the granted connection says
+        `persistent: true` if they did, and is otherwise an ordinary temporary one. An approval without that choice stays
+        `pending` until the VTA's election window closes (10 minutes after the request by default)."""
+        return self.call("requestAccessPersistent", {"target": {"vta": vta}, "label": label,
+                                                     "categories": list(categories), "purposes": list(purposes),
+                                                     "actions": list(actions)})
 
     def wait_for_grant(self, connection: str, timeout_seconds: int = 30) -> dict:
         """Wait for the person's decision. Still `pending` when they have not decided: call again."""

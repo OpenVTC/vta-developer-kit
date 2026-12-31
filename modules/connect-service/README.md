@@ -43,7 +43,7 @@ VTA_KIT_CONNECT_SECRET=$(head -c 32 /dev/urandom | base64) \
 ```
 
 Flags: `--listen` (default `127.0.0.1:7878`), `--secret-file FILE` (or the environment variable), `--hold-seconds`
-(300), `--state-dir` (sealed identities and kept grants; a `seal.key` of mode 0600 is made there on first start; back it up
+(300), `--election-window-seconds` (3600: how much longer a request for a grant to keep may stay pending), `--state-dir` (sealed identities and kept grants; a `seal.key` of mode 0600 is made there on first start; back it up
 with the directory or the kept connections are lost).
 
 ## Tests

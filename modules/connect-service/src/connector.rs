@@ -70,6 +70,8 @@ struct Meta {
     /// no label with a grant.
     label: String,
     requested_ms: u64,
+    /// How long it may stay pending: the hold, and for a grant to keep the VTA's election window after it.
+    pending_ms: u64,
     /// When the grant ends (milliseconds), once it is known: what tells `expired` from `revoked` when the VTA refuses a token.
     end_ms: Option<u64>,
     /// Decided here (a hold that ran out, a grant past its end, an ending this service made), ahead of the library.
@@ -164,6 +166,7 @@ impl HcpObserver for Sink {
 pub struct Connector {
     app_name: String,
     hold_ms: u64,
+    election_window_ms: u64,
     clock: Arc<dyn Clock>,
     records: Arc<RecordStore>,
     #[cfg(feature = "fake-vta")]
@@ -278,10 +281,18 @@ fn access_of(grant: &Value) -> Option<Value> {
 
 /// The grant's end in milliseconds: its `expiresAt`, the token's end, and 24 hours from its issue, whichever is first.
 fn grant_end_ms(info: &GrantInfo) -> Option<u64> {
-    end_of_grant(&info.grant, &info.token_expires_at)
+    end_of_grant(&info.grant, &info.token_expires_at, info.persistent)
 }
 
-fn end_of_grant(grant: &Value, token_expires_at: &str) -> Option<u64> {
+/// A persistent grant ends only when the grant itself says so: its token is renewed, and the 24 hours are a temporary
+/// grant's limit. An `expiresAt` that is there but cannot be read counts as past, never as "no end".
+fn end_of_grant(grant: &Value, token_expires_at: &str, persistent: bool) -> Option<u64> {
+    if persistent {
+        return match grant.get("expiresAt") {
+            None | Some(Value::Null) => None,
+            Some(end) => Some(end.as_str().and_then(parse_rfc3339).map_or(0, |s| s * 1000)),
+        };
+    }
     let ends = [
         str_of(grant, "expiresAt").and_then(parse_rfc3339),
         parse_rfc3339(token_expires_at),
@@ -319,12 +330,14 @@ impl Connector {
     pub fn new(
         app_name: impl Into<String>,
         hold_seconds: u64,
+        election_window_seconds: u64,
         clock: Arc<dyn Clock>,
         records: RecordStore,
     ) -> Arc<Self> {
         Arc::new(Self {
             app_name: app_name.into(),
-            hold_ms: hold_seconds * 1000,
+            hold_ms: hold_seconds.saturating_mul(1000),
+            election_window_ms: election_window_seconds.saturating_mul(1000),
             clock,
             records: Arc::new(records),
             #[cfg(feature = "fake-vta")]
@@ -449,7 +462,7 @@ impl Connector {
                 .into_iter()
                 .filter_map(|(h, r)| {
                     r.ok()
-                        .and_then(|r| end_of_grant(&r.grant, &r.token_expires_at).map(|e| (h, e)))
+                        .and_then(|r| end_of_grant(&r.grant, &r.token_expires_at, r.persistent).map(|e| (h, e)))
                 })
                 .collect();
             if client.restore_grants().await.is_err() {
@@ -462,11 +475,22 @@ impl Connector {
                     vta: vta.clone(),
                     label: self.app_name.clone(),
                     requested_ms: self.clock.now_ms(),
+                    pending_ms: self.pending_ms(true),
                     end_ms: ends.get(&handle).copied(),
                     ended: None,
                     seen_directives: HashSet::new(),
                 });
             }
+        }
+    }
+
+    /// How long a request may stay pending. An approved request for a grant to keep is held by the VTA until the
+    /// person elects, or its election window closes and the grant is issued temporary.
+    fn pending_ms(&self, persistent: bool) -> u64 {
+        if persistent {
+            self.hold_ms.saturating_add(self.election_window_ms)
+        } else {
+            self.hold_ms
         }
     }
 
@@ -516,7 +540,7 @@ impl Connector {
             .await
             .ok_or_else(|| HcpError::not_connected(Reason::UnknownConnection))?;
         let now = self.clock.now_ms();
-        let (requested, decided, label, known_end) = {
+        let (requested, pending_ms, decided, label, known_end) = {
             let mut metas = self.metas.lock().unwrap_or_else(|e| e.into_inner());
             let m = metas
                 .get_mut(id)
@@ -524,7 +548,7 @@ impl Connector {
             if let GrantStatus::Granted(info) = &status {
                 m.end_ms = grant_end_ms(info).or(m.end_ms);
             }
-            (m.requested_ms, m.ended, m.label.clone(), m.end_ms)
+            (m.requested_ms, m.pending_ms, m.ended, m.label.clone(), m.end_ms)
         };
         let base = |state: &str| {
             let mut o = Map::new();
@@ -547,7 +571,9 @@ impl Connector {
         }
         match status {
             GrantStatus::Granted(info) => {
-                if grant_end_ms(&info).is_none_or(|end| now >= end) {
+                // A temporary grant with no readable end is not used; a persistent one need not have one.
+                let end = grant_end_ms(&info);
+                if (end.is_none() && !info.persistent) || end.is_some_and(|end| now >= end) {
                     self.set_ended(id, Ended::Expired);
                     let mut v = ended(base("ended"), Ended::Expired);
                     v["confirmed"] = json!(info.confirmed);
@@ -555,6 +581,9 @@ impl Connector {
                 }
                 let mut o = base("granted");
                 o.insert("confirmed".into(), json!(info.confirmed));
+                if info.persistent {
+                    o.insert("persistent".into(), json!(true));
+                }
                 if let Some(a) = access_of(&info.grant) {
                     o.insert("access".into(), a);
                 }
@@ -580,7 +609,7 @@ impl Connector {
                 Ok((ended(base("ended"), how), None))
             }
             _ => {
-                if now.saturating_sub(requested) >= self.hold_ms {
+                if now.saturating_sub(requested) >= pending_ms {
                     self.set_ended(id, Ended::Expired);
                     return Ok((ended(base("ended"), Ended::Expired), None));
                 }
@@ -623,13 +652,18 @@ impl Connector {
     }
 
     /// An error from the library under a grant. The VTA's `invalidToken` ends the connection as revoked and is this
-    /// one call's error; later calls say `revoked`.
-    fn under_error(&self, id: &str, e: &LibError) -> HcpError {
+    /// one call's error; later calls say `revoked`. A refusal that ended the grant under this very call (a kept grant
+    /// whose renewal is refused for good) says how it ended, as every later call does, not what the VTA's code was.
+    async fn under_error(&self, id: &str, e: &LibError) -> HcpError {
         let err = lib_to_kit(e);
         if err.code == ErrorCode::InvalidToken {
             self.set_ended(id, Ended::Revoked);
+            return err;
         }
-        err
+        match self.describe(id).await {
+            Ok(view) if view["state"] == json!("ended") => self.ended_error(&view),
+            _ => err,
+        }
     }
 
     /// The directives an answer carried that this connection has not been told of, each also an event.
@@ -669,7 +703,8 @@ impl Connector {
             return Err(malformed());
         }
         match op {
-            "requestAccess" => self.request_access(body).await,
+            "requestAccess" => self.request_access(body, false).await,
+            "requestAccessPersistent" => self.request_access(body, true).await,
             "waitForGrant" => self.wait_for_grant(body).await,
             "query" => self.query(body).await,
             "getEntry" => self.get_entry(body).await,
@@ -685,7 +720,9 @@ impl Connector {
         }
     }
 
-    async fn request_access(&self, body: &Value) -> Result<Value, HcpError> {
+    /// `requestAccess` stays temporary only, as the interface says; `requestAccessPersistent` is the way to ask for a
+    /// grant to keep, as in the TypeScript client.
+    async fn request_access(&self, body: &Value, persistent: bool) -> Result<Value, HcpError> {
         let request: AccessRequest = parse(body)?;
         if request.target.vta.is_empty()
             || request.label.trim().is_empty()
@@ -705,13 +742,21 @@ impl Connector {
         {
             return Err(malformed());
         }
-        if request.grant_type == Some(GrantType::Persistent) {
-            return Err(HcpError::new(ErrorCode::NotSupported));
+        match (persistent, request.grant_type) {
+            (false, Some(GrantType::Persistent)) => return Err(HcpError::new(ErrorCode::NotSupported)),
+            // Asking to keep a grant and naming another kind contradicts the call.
+            (true, Some(kind)) if kind != GrantType::Persistent => return Err(malformed()),
+            _ => {}
         }
         let payload = grant_request(&request);
         let client = self.client_for(&request.target.vta).await?;
         let requested_ms = self.clock.now_ms();
-        let status = client.request_access(payload).await.map_err(|e| lib_to_kit(&e))?;
+        let status = if persistent {
+            client.request_access_persistent(payload).await
+        } else {
+            client.request_access(payload).await
+        }
+        .map_err(|e| lib_to_kit(&e))?;
         let id = status.handle().to_owned();
         self.metas.lock().unwrap_or_else(|e| e.into_inner()).insert(
             id.clone(),
@@ -720,6 +765,7 @@ impl Connector {
                 label: request.label.clone(),
                 end_ms: None,
                 requested_ms,
+                pending_ms: self.pending_ms(persistent),
                 // The first answer is a refusal: the provider's policy said no, not the person.
                 ended: matches!(status, GrantStatus::Ended { .. }).then_some(Ended::Denied),
                 seen_directives: HashSet::new(),
@@ -776,7 +822,10 @@ impl Connector {
         let category = body.get("category").and_then(Value::as_str);
         let mut args = QueryArgs::new(category.unwrap_or("all context"), purpose);
         args.categories = category.map(|c| vec![c.to_owned()]);
-        let answer = client.query(id, args).await.map_err(|e| self.under_error(id, &e))?;
+        let answer = match client.query(id, args).await {
+            Ok(v) => v,
+            Err(e) => return Err(self.under_error(id, &e).await),
+        };
         let entries = answer
             .payload
             .get("entries")
@@ -796,10 +845,13 @@ impl Connector {
         let id = need(body, "connection")?;
         let (client, _) = self.usable(id, false).await?;
         let (entry_ref, purpose) = (need(body, "ref")?, need(body, "purpose")?);
-        let answer = client
+        let answer = match client
             .get_entry(id, json!({ "ref": entry_ref, "purpose": purpose }))
             .await
-            .map_err(|e| self.under_error(id, &e))?;
+        {
+            Ok(v) => v,
+            Err(e) => return Err(self.under_error(id, &e).await),
+        };
         let entry = to_entry(answer.payload.get("entry").ok_or_else(unavailable)?)?;
         let directives = self.new_directives(id, &answer.payload);
         Ok(json!({ "entry": entry, "directives": directives, "displayOnly": !self.confirmed(id).await }))
@@ -824,10 +876,10 @@ impl Connector {
             "record": { "provenance": { "source": format!("application:{}", self.app_name) } },
             "purpose": purpose,
         });
-        let answer = client
-            .create_entry(id, request, key)
-            .await
-            .map_err(|e| self.under_error(id, &e))?;
+        let answer = match client.create_entry(id, request, key).await {
+            Ok(v) => v,
+            Err(e) => return Err(self.under_error(id, &e).await),
+        };
         to_entry(answer.payload.get("entry").ok_or_else(unavailable)?)
     }
 
@@ -839,7 +891,7 @@ impl Connector {
             .get("expectedVersion")
             .and_then(Value::as_u64)
             .ok_or_else(malformed)?;
-        let answer = client
+        let answer = match client
             .revise_entry(
                 id,
                 json!({
@@ -851,7 +903,10 @@ impl Connector {
                 }),
             )
             .await
-            .map_err(|e| self.under_error(id, &e))?;
+        {
+            Ok(v) => v,
+            Err(e) => return Err(self.under_error(id, &e).await),
+        };
         to_entry(answer.payload.get("entry").ok_or_else(unavailable)?)
     }
 
@@ -859,13 +914,15 @@ impl Connector {
         let id = need(body, "connection")?;
         let (client, _) = self.usable(id, true).await?;
         let (entry_ref, purpose) = (need(body, "ref")?, need(body, "purpose")?);
-        client
+        if let Err(e) = client
             .withdraw_entry(
                 id,
                 json!({ "ref": entry_ref, "reason": "Withdrawn by the application.", "purpose": purpose }),
             )
             .await
-            .map_err(|e| self.under_error(id, &e))?;
+        {
+            return Err(self.under_error(id, &e).await);
+        }
         Ok(json!({}))
     }
 
@@ -887,7 +944,7 @@ impl Connector {
         if host.is_empty() {
             return Err(malformed());
         }
-        client
+        if let Err(e) = client
             .report_share(
                 id,
                 json!({
@@ -898,26 +955,37 @@ impl Connector {
                 }),
             )
             .await
-            .map_err(|e| self.under_error(id, &e))?;
+        {
+            return Err(self.under_error(id, &e).await);
+        }
         Ok(json!({}))
     }
 
     async fn read_grant(&self, body: &Value) -> Result<Value, HcpError> {
         let id = need(body, "connection")?;
         let (client, info) = self.usable(id, false).await?;
-        let answer = client.read_grant(id).await.map_err(|e| self.under_error(id, &e))?;
+        let answer = match client.read_grant(id).await {
+            Ok(v) => v,
+            Err(e) => return Err(self.under_error(id, &e).await),
+        };
         let grant = answer
             .payload
             .get("grant")
             .cloned()
             .unwrap_or_else(|| info.grant.clone());
         let view = self.describe(id).await?;
-        Ok(json!({
+        let mut out = json!({
             "grantId": str_of(&grant, "grantId").or_else(|| info.grant_id()).unwrap_or_default(),
             "access": access_of(&grant).or_else(|| view.get("access").cloned()).ok_or_else(unavailable)?,
-            "expiresAt": view.get("expiresAt").cloned().ok_or_else(unavailable)?,
             "directives": self.new_directives(id, &answer.payload),
-        }))
+        });
+        // A persistent grant may have no end, and then none is reported.
+        match view.get("expiresAt") {
+            Some(end) => out["expiresAt"] = end.clone(),
+            None if info.persistent => {}
+            None => return Err(unavailable()),
+        }
+        Ok(out)
     }
 
     async fn relinquish(&self, body: &Value) -> Result<Value, HcpError> {
@@ -937,9 +1005,10 @@ impl Connector {
         match client.relinquish(id).await {
             Ok(_) => self.set_ended(id, Ended::Relinquished),
             Err(e) => {
-                let err = self.under_error(id, &e);
-                // The grant had ended already; that one is not a failure to give it up.
-                if err.code != ErrorCode::InvalidToken {
+                let err = self.under_error(id, &e).await;
+                // The grant had ended already, or ended under this call: that is not a failure to give it up.
+                let ended = self.describe(id).await.is_ok_and(|v| v["state"] == json!("ended"));
+                if !ended && err.code != ErrorCode::InvalidToken {
                     return Err(err);
                 }
             }
@@ -1029,5 +1098,20 @@ mod grant_request_tests {
             "Fill the enrolment form"
         );
         assert_eq!(full["requestingParty"], body["requestingParty"]);
+    }
+}
+
+#[cfg(test)]
+mod end_of_grant_tests {
+    use super::*;
+
+    #[test]
+    fn a_kept_grant_with_an_unreadable_end_is_past_not_endless() {
+        let end = |g: Value| end_of_grant(&g, "2030-01-01T00:00:00Z", true);
+        assert_eq!(end(json!({})), None);
+        assert_eq!(end(json!({ "expiresAt": null })), None);
+        assert_eq!(end(json!({ "expiresAt": "soon" })), Some(0));
+        assert_eq!(end(json!({ "expiresAt": 5 })), Some(0));
+        assert_eq!(end(json!({ "expiresAt": "1970-01-01T00:00:01Z" })), Some(1000));
     }
 }

@@ -8,8 +8,8 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio::sync::Notify;
 use vta_hcp_client::uris::{
-    ENTRIES_CREATE, ENTRIES_GET, ENTRIES_REVISE, ENTRIES_WITHDRAW, GRANTS_READ_OWN, GRANTS_RELINQUISH, QUERY, REQUEST,
-    REVOKED, SHARES_REPORT,
+    ENTRIES_CREATE, ENTRIES_GET, ENTRIES_REVISE, ENTRIES_WITHDRAW, GRANTS_READ_OWN, GRANTS_RELINQUISH, QUERY, RENEW,
+    REQUEST, REVOKED, SHARES_REPORT,
 };
 use vta_hcp_client::vta_sdk::trust_task_sign::{HolderKey, sign_in_place_with};
 
@@ -19,6 +19,20 @@ use crate::time::format_rfc3339;
 const NEUTRAL: &str = "The request is not authorized.";
 const ERROR_TYPE: &str = "https://trusttasks.org/spec/trust-task-error/0.1";
 const NEXT_STEP_TYPE: &str = "https://trusttasks.org/spec/trust-task-next-step/0.1";
+
+/// How long a request waits for the person's decision (the VTA's default).
+const HOLD_MS: u64 = 300_000;
+/// How long after that an election is still accepted (the VTA's default).
+const ELECTION_WINDOW_MS: u64 = 300_000;
+
+/// How long an access token lasts here (a temporary grant ends with it).
+const TOKEN_MS: u64 = 4 * 3600 * 1000;
+
+fn new_token() -> String {
+    let mut bytes = [0u8; 18];
+    getrandom::fill(&mut bytes).expect("random bytes");
+    format!("hcp_at_{}", hex::encode(bytes))
+}
 
 fn seed_entries() -> Vec<Entry> {
     [
@@ -65,6 +79,20 @@ struct Hold {
     state: HoldState,
     payload: Value,
     grant: Option<usize>,
+    /// The person chose to keep it (`approve-persistent`, or `elect` after `approve`), for a request that asked.
+    keep: bool,
+    /// The end the person gave the kept grant, in seconds from its issue. None: it has none.
+    keep_seconds: Option<u64>,
+}
+
+impl Hold {
+    /// Whether an approved request for a grant to keep still waits for the person to elect it.
+    fn awaits_election(&self, now_ms: u64) -> bool {
+        self.state == HoldState::Approved
+            && !self.keep
+            && self.payload["grantType"] == "persistent"
+            && now_ms.saturating_sub(self.held_ms) < HOLD_MS + ELECTION_WINDOW_MS
+    }
 }
 
 struct Grant {
@@ -79,6 +107,21 @@ struct Grant {
     expires_ms: u64,
     status: &'static str,
     directives: Vec<(String, String)>,
+    /// Kept: its token renewed with `hcp/grants/renew`.
+    persistent: bool,
+    /// A kept grant's own end, when the person gave it one.
+    ends_ms: Option<u64>,
+}
+
+impl Grant {
+    /// The end a disclosure is capped by: the grant's, or for a kept grant with none, a token's life.
+    fn use_end(&self, now_ms: u64) -> u64 {
+        if self.persistent {
+            self.ends_ms.unwrap_or(now_ms + TOKEN_MS)
+        } else {
+            self.expires_ms
+        }
+    }
 }
 
 struct Inner {
@@ -163,24 +206,48 @@ impl FakeVta {
         self.lock().reachable
     }
 
-    /// The next request under a grant is refused with HCP's `code`, once.
+    /// The next request under a grant, a renewal among them, is refused with HCP's `code`, once.
     pub fn fail_next(&self, code: &str) {
         self.lock().fail = Some(code.to_owned());
     }
 
     /// The person's decision on the `index`th request (in the order they arrived).
+    ///
+    /// A request for a grant to keep that is only approved (`approve`) stays held for the election: `elect` keeps it,
+    /// and at its `electBy` (the hold and the election window after the request) it is issued temporary.
     pub fn decide(&self, index: usize, decision: &str) -> Result<(), String> {
         let now = self.now_ms();
         let mut s = self.lock();
         let (_, hold) = s.holds.get_mut(index).ok_or("no such request")?;
-        if hold.state == HoldState::Pending && now.saturating_sub(hold.held_ms) <= 300_000 {
+        if decision == "elect" {
+            if !hold.awaits_election(now) {
+                return Err("no election is awaited".into());
+            }
+            hold.keep = true;
+        } else if hold.state == HoldState::Pending && now.saturating_sub(hold.held_ms) <= HOLD_MS {
             hold.state = match decision {
                 "approve" => HoldState::Approved,
+                // Approve and keep. A request that did not ask cannot be kept.
+                "approve-persistent" if hold.payload["grantType"] == "persistent" => {
+                    hold.keep = true;
+                    HoldState::Approved
+                }
                 "decline" => HoldState::Declined,
                 "deny" => HoldState::Denied,
                 _ => return Err("an unknown decision".into()),
             };
         }
+        Ok(())
+    }
+
+    /// Give the grant the person keeps for the `index`th request an end, `seconds` after its issue. Before the decision.
+    pub fn keep_for(&self, index: usize, seconds: u64) -> Result<(), String> {
+        self.lock()
+            .holds
+            .get_mut(index)
+            .ok_or("no such request")?
+            .1
+            .keep_seconds = Some(seconds);
         Ok(())
     }
 
@@ -328,6 +395,10 @@ impl FakeVta {
         if let Some(code) = fail {
             return Some(self.refuse(doc, &code, None));
         }
+        // A renewal presents no token: the client's key, which signs the request, is what is checked.
+        if typ == RENEW {
+            return Some(self.renew(doc));
+        }
         let token = doc
             .pointer("/payload/accessToken")
             .and_then(Value::as_str)
@@ -341,7 +412,7 @@ impl FakeVta {
         };
         {
             let g = &s.grants[gi];
-            if g.status != "active" || now >= g.expires_ms || now >= g.digests[&digest] {
+            if g.status != "active" || (!g.persistent && now >= g.expires_ms) || now >= g.digests[&digest] {
                 drop(s);
                 return Some(self.refuse(doc, "hcp:invalidToken", None));
             }
@@ -372,7 +443,7 @@ impl FakeVta {
                         .entries
                         .iter()
                         .filter(|e| visible(e) && asked.contains(&e.category))
-                        .map(|e| self.disclosure(e, s.grants[gi].expires_ms))
+                        .map(|e| self.disclosure(e, s.grants[gi].use_end(now)))
                         .collect();
                     let directives = self.take_directives(&mut s.grants[gi]);
                     Some(
@@ -384,7 +455,7 @@ impl FakeVta {
             }
             t if t == ENTRIES_GET => match find(&s, &p["ref"]) {
                 Some(i) if purpose_ok && visible(&s.entries[i]) => {
-                    let entry = self.disclosure(&s.entries[i], s.grants[gi].expires_ms);
+                    let entry = self.disclosure(&s.entries[i], s.grants[gi].use_end(now));
                     let directives = self.take_directives(&mut s.grants[gi]);
                     Some(
                         json!({ "entry": entry, "retrievalId": format!("urn:uuid:{}", uuid::Uuid::new_v4()),
@@ -413,7 +484,7 @@ impl FakeVta {
                             return Some(self.refuse(doc, "idConflict", None));
                         }
                         let i = s.entries.iter().position(|e| e.r#ref == r).unwrap_or_default();
-                        let entry = self.disclosure(&s.entries[i], s.grants[gi].expires_ms);
+                        let entry = self.disclosure(&s.entries[i], s.grants[gi].use_end(now));
                         drop(s);
                         return Some(self.reply(doc, json!({ "entry": entry })));
                     }
@@ -431,7 +502,7 @@ impl FakeVta {
                         withdrawn: false,
                     });
                     s.creates.insert(key, (canonical, r));
-                    let entry = self.disclosure(s.entries.last().expect("pushed"), s.grants[gi].expires_ms);
+                    let entry = self.disclosure(s.entries.last().expect("pushed"), s.grants[gi].use_end(now));
                     Some(json!({ "entry": entry }))
                 }
             }
@@ -449,7 +520,7 @@ impl FakeVta {
                             .unwrap_or_default()
                             .to_owned();
                         s.entries[i].version += 1;
-                        Some(json!({ "entry": self.disclosure(&s.entries[i], s.grants[gi].expires_ms) }))
+                        Some(json!({ "entry": self.disclosure(&s.entries[i], s.grants[gi].use_end(now)) }))
                     }
                     _ => None,
                 }
@@ -520,8 +591,38 @@ impl FakeVta {
         })
     }
 
+    fn renew(&self, doc: &Value) -> Value {
+        let now = self.now_ms();
+        let token = new_token();
+        let expires = now + TOKEN_MS;
+        let mut s = self.lock();
+        let Some(g) = s
+            .grants
+            .iter_mut()
+            .find(|g| doc["payload"]["grantId"].as_str() == Some(g.id.as_str()))
+        else {
+            drop(s);
+            return self.refuse(doc, "permissionDenied", None);
+        };
+        if !g.persistent || g.client != doc["issuer"].as_str().unwrap_or_default() {
+            drop(s);
+            return self.refuse(doc, "permissionDenied", None);
+        }
+        if g.status != "active" {
+            drop(s);
+            return self.refuse(doc, "hcp:grantRevoked", None);
+        }
+        g.digests.insert(hex::encode(Sha256::digest(token.as_bytes())), expires);
+        s.tokens.push(token.clone());
+        drop(s);
+        self.reply(
+            doc,
+            json!({ "accessToken": token, "tokenExpiresAt": format_rfc3339(expires / 1000) }),
+        )
+    }
+
     fn grant_object(&self, g: &Grant) -> Value {
-        json!({
+        let mut object = json!({
             "grantId": g.id,
             "subject": { "id": "hcp-sub-demo-alex" },
             "authorizingPrincipal": { "id": "hcp-sub-demo-alex" },
@@ -531,7 +632,12 @@ impl FakeVta {
             "issuedAt": format_rfc3339(g.issued_ms / 1000),
             "expiresAt": format_rfc3339(g.expires_ms / 1000),
             "status": g.status,
-        })
+        });
+        if g.persistent {
+            object["grantType"] = json!("persistent");
+            object["expiresAt"] = g.ends_ms.map_or(Value::Null, |end| json!(format_rfc3339(end / 1000)));
+        }
+        object
     }
 
     fn request(&self, doc: &Value) -> Value {
@@ -552,6 +658,8 @@ impl FakeVta {
                         state: HoldState::Pending,
                         payload: doc["payload"].clone(),
                         grant: None,
+                        keep: false,
+                        keep_seconds: None,
                     },
                 ));
                 drop(s);
@@ -567,8 +675,13 @@ impl FakeVta {
             return self.refuse(doc, "malformedRequest", None);
         }
         // A hold that is not decided in 300 seconds ends as a "no".
-        if s.holds[idx].1.state == HoldState::Pending && now.saturating_sub(s.holds[idx].1.held_ms) > 300_000 {
+        if s.holds[idx].1.state == HoldState::Pending && now.saturating_sub(s.holds[idx].1.held_ms) > HOLD_MS {
             s.holds[idx].1.state = HoldState::Declined;
+        }
+        // Approved and not yet elected: nothing is issued until the election or `electBy`.
+        if s.holds[idx].1.awaits_election(now) {
+            drop(s);
+            return self.next_step(doc);
         }
         match s.holds[idx].1.state {
             HoldState::Pending => {
@@ -597,10 +710,14 @@ impl FakeVta {
                     .flat_map(|a| a["purposes"].as_array().cloned().unwrap_or_default())
                     .filter_map(|x| x["code"].as_str().map(str::to_owned))
                     .collect();
-                let mut token_bytes = [0u8; 18];
-                getrandom::fill(&mut token_bytes).expect("random bytes");
-                let token = format!("hcp_at_{}", hex::encode(token_bytes));
-                let expires = now + 4 * 3600 * 1000;
+                let token = new_token();
+                let expires = now + TOKEN_MS;
+                let persistent = s.holds[idx].1.keep;
+                let ends_ms = s.holds[idx]
+                    .1
+                    .keep_seconds
+                    .filter(|_| persistent)
+                    .map(|k| now + k * 1000);
                 let grant = Grant {
                     id: format!("urn:uuid:{}", uuid::Uuid::new_v4()),
                     client: s.holds[idx].1.issuer.clone(),
@@ -618,6 +735,8 @@ impl FakeVta {
                     expires_ms: expires,
                     status: "active",
                     directives: Vec::new(),
+                    persistent,
+                    ends_ms,
                 };
                 let object = self.grant_object(&grant);
                 s.tokens.push(token.clone());

@@ -4,6 +4,7 @@ the native Python client (plan step 12): the same steps with the same expectatio
 a provider control."""
 
 import json
+import time
 
 from vta_connect import ConnectClient
 
@@ -110,7 +111,7 @@ class Engine:
             subset(resolve(want["ok"], self.vars), answer, s["call"])
         if "as" in s and status == 200:
             self.vars[s["as"]] = answer
-            if s["call"] == "requestAccess":
+            if s["call"] in ("requestAccess", "requestAccessPersistent"):
                 self.ids.append(answer["id"])
         # events caused by this call are read now, so an `events` step sees them in order
         if rig.service is not None and s["call"] != "onEvent":
@@ -119,7 +120,12 @@ class Engine:
     def provider(self, s):
         rig, p = self.rig, s["provider"]
         if p == "decide":
-            rig.control("decide", {"index": self.index(s["on"]), "decision": s["decision"]})
+            body = {"index": self.index(s["on"]), "decision": s["decision"]}
+            if "expiresInSeconds" in s:
+                body["expiresInSeconds"] = s["expiresInSeconds"]
+            rig.control("decide", body)
+        elif p == "pause":       # real time: the wait after a refusal for now is the library's own clock
+            time.sleep(s["seconds"])
         elif p in ("revoke", "revokeQuietly"):
             rig.control("revoke", {"index": self.index(s["on"]), "wait": p == "revoke" and s.get("wait", True)})
             if rig.service is not None:

@@ -79,6 +79,11 @@ async fn decide(State(v): Vta, axum::Json(b): axum::Json<Value>) -> Reply {
     let (Ok(i), Some(d)) = (index(&b), b["decision"].as_str()) else {
         return bad("index and decision");
     };
+    if let Some(seconds) = b["expiresInSeconds"].as_u64()
+        && let Err(e) = v.keep_for(i, seconds)
+    {
+        return bad(&e);
+    }
     v.decide(i, d).map_or_else(|e| bad(&e), |()| ok(json!({})))
 }
 
@@ -114,6 +119,10 @@ async fn fail_next(State(v): Vta, axum::Json(b): axum::Json<Value>) -> Reply {
         Some("credential-invalid") => "credentialInvalid",
         Some("subject-unavailable" | "rate-limited") => "unavailable",
         Some("unsupported-version") => "unsupportedVersion",
+        // What a VTA says when it refuses a renewal for good: these have no code of their own in the interface.
+        Some("renewalLapsed") => "renewalLapsed",
+        Some("grantExpired") => "grantExpired",
+        Some("permissionDenied") => "permissionDenied",
         _ => return bad("an unknown code"),
     };
     v.fail_next(wire);

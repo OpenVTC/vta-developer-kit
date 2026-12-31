@@ -201,7 +201,7 @@
        "service": "vta-kit-connect",
        "proofStopsAt": "service",
        "application": "Test site",
-       "persistentGrants": false
+       "persistentGrants": true
       }
      }
     },
@@ -930,6 +930,493 @@
     },
     {
      "provider": "assertNoToken"
+    }
+   ]
+  },
+  {
+   "id": "a-grant-to-keep-survives-a-renewal-refused-for-now-also-across-a-restart",
+   "steps": [
+    {
+     "call": "requestAccessPersistent",
+     "as": "c1",
+     "with": {
+      "target": {
+       "vta": "$vta"
+      },
+      "label": "A grant to keep",
+      "categories": [
+       "travel_preferences"
+      ],
+      "purposes": [
+       "https://purposes.example/travel-booking"
+      ],
+      "actions": [
+       "read"
+      ]
+     },
+     "expect": {
+      "ok": {
+       "state": "pending"
+      }
+     }
+    },
+    {
+     "provider": "decide",
+     "on": "c1",
+     "decision": "approve-persistent"
+    },
+    {
+     "call": "waitForGrant",
+     "on": "c1",
+     "with": {
+      "timeoutSeconds": 5
+     },
+     "expect": {
+      "ok": {
+       "state": "granted",
+       "persistent": true
+      }
+     }
+    },
+    {
+     "call": "confirm",
+     "on": "c1"
+    },
+    {
+     "service": "stop"
+    },
+    {
+     "provider": "failNext",
+     "code": "subject-unavailable"
+    },
+    {
+     "service": "start"
+    },
+    {
+     "call": "connections",
+     "expect": {
+      "ok": {
+       "connections": [
+        {
+         "id": "$c1.id",
+         "state": "granted",
+         "persistent": true
+        }
+       ]
+      }
+     }
+    },
+    {
+     "provider": "pause",
+     "seconds": 1.5
+    },
+    {
+     "provider": "failNext",
+     "code": "subject-unavailable"
+    },
+    {
+     "call": "query",
+     "on": "c1",
+     "with": {
+      "purpose": "https://purposes.example/travel-booking"
+     },
+     "expect": {
+      "error": "subject-unavailable"
+     }
+    },
+    {
+     "call": "connections",
+     "expect": {
+      "ok": {
+       "connections": [
+        {
+         "state": "granted"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "service": "restart"
+    },
+    {
+     "call": "query",
+     "on": "c1",
+     "with": {
+      "purpose": "https://purposes.example/travel-booking"
+     },
+     "expect": {
+      "status": 200
+     }
+    },
+    {
+     "provider": "assertRequests",
+     "count": 1
+    }
+   ]
+  },
+  {
+   "id": "a-grant-to-keep-whose-renewal-has-lapsed-says-expired-on-that-call",
+   "steps": [
+    {
+     "call": "requestAccessPersistent",
+     "as": "c1",
+     "with": {
+      "target": {
+       "vta": "$vta"
+      },
+      "label": "A grant to keep",
+      "categories": [
+       "travel_preferences"
+      ],
+      "purposes": [
+       "https://purposes.example/travel-booking"
+      ],
+      "actions": [
+       "read"
+      ]
+     },
+     "expect": {
+      "ok": {
+       "state": "pending"
+      }
+     }
+    },
+    {
+     "provider": "decide",
+     "on": "c1",
+     "decision": "approve-persistent"
+    },
+    {
+     "call": "waitForGrant",
+     "on": "c1",
+     "with": {
+      "timeoutSeconds": 5
+     },
+     "expect": {
+      "ok": {
+       "state": "granted",
+       "persistent": true
+      }
+     }
+    },
+    {
+     "call": "confirm",
+     "on": "c1"
+    },
+    {
+     "service": "stop"
+    },
+    {
+     "provider": "failNext",
+     "code": "subject-unavailable"
+    },
+    {
+     "service": "start"
+    },
+    {
+     "call": "connections",
+     "expect": {
+      "ok": {
+       "connections": [
+        {
+         "id": "$c1.id",
+         "state": "granted",
+         "persistent": true
+        }
+       ]
+      }
+     }
+    },
+    {
+     "provider": "pause",
+     "seconds": 1.5
+    },
+    {
+     "provider": "failNext",
+     "code": "renewalLapsed"
+    },
+    {
+     "call": "query",
+     "on": "c1",
+     "with": {
+      "purpose": "https://purposes.example/travel-booking"
+     },
+     "expect": {
+      "status": 410,
+      "error": "expired"
+     }
+    },
+    {
+     "call": "connections",
+     "expect": {
+      "ok": {
+       "connections": [
+        {
+         "state": "ended",
+         "endedReason": "expired"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-grant-to-keep-with-an-end-of-its-own-ends-then",
+   "steps": [
+    {
+     "call": "requestAccessPersistent",
+     "as": "c1",
+     "with": {
+      "target": {
+       "vta": "$vta"
+      },
+      "label": "A grant to keep",
+      "categories": [
+       "travel_preferences"
+      ],
+      "purposes": [
+       "https://purposes.example/travel-booking"
+      ],
+      "actions": [
+       "read"
+      ]
+     },
+     "expect": {
+      "ok": {
+       "state": "pending"
+      }
+     }
+    },
+    {
+     "provider": "decide",
+     "on": "c1",
+     "decision": "approve-persistent",
+     "expiresInSeconds": 172800
+    },
+    {
+     "call": "waitForGrant",
+     "on": "c1",
+     "with": {
+      "timeoutSeconds": 5
+     },
+     "expect": {
+      "ok": {
+       "state": "granted",
+       "persistent": true
+      }
+     }
+    },
+    {
+     "call": "confirm",
+     "on": "c1"
+    },
+    {
+     "provider": "advance",
+     "seconds": 176400
+    },
+    {
+     "call": "query",
+     "on": "c1",
+     "with": {
+      "purpose": "https://purposes.example/travel-booking"
+     },
+     "expect": {
+      "error": "expired"
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-grant-to-keep-approved-and-not-elected-is-issued-temporary-at-electby",
+   "steps": [
+    {
+     "call": "requestAccessPersistent",
+     "as": "c1",
+     "with": {
+      "target": {
+       "vta": "$vta"
+      },
+      "label": "A grant to keep",
+      "categories": [
+       "travel_preferences"
+      ],
+      "purposes": [
+       "https://purposes.example/travel-booking"
+      ],
+      "actions": [
+       "read"
+      ]
+     },
+     "expect": {
+      "ok": {
+       "state": "pending"
+      }
+     }
+    },
+    {
+     "provider": "decide",
+     "on": "c1",
+     "decision": "approve"
+    },
+    {
+     "provider": "advance",
+     "seconds": 400
+    },
+    {
+     "provider": "pause",
+     "seconds": 1.5
+    },
+    {
+     "call": "waitForGrant",
+     "on": "c1",
+     "with": {
+      "timeoutSeconds": 2
+     },
+     "expect": {
+      "ok": {
+       "state": "pending"
+      }
+     }
+    },
+    {
+     "provider": "advance",
+     "seconds": 200
+    },
+    {
+     "provider": "pause",
+     "seconds": 1.5
+    },
+    {
+     "call": "waitForGrant",
+     "on": "c1",
+     "with": {
+      "timeoutSeconds": 5
+     },
+     "expect": {
+      "ok": {
+       "state": "granted"
+      }
+     }
+    },
+    {
+     "call": "confirm",
+     "on": "c1"
+    },
+    {
+     "provider": "advance",
+     "seconds": 14400
+    },
+    {
+     "call": "connections",
+     "expect": {
+      "ok": {
+       "connections": [
+        {
+         "state": "ended",
+         "endedReason": "expired"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-grant-to-keep-elected-after-400-seconds-is-kept",
+   "steps": [
+    {
+     "call": "requestAccessPersistent",
+     "as": "c1",
+     "with": {
+      "target": {
+       "vta": "$vta"
+      },
+      "label": "A grant to keep",
+      "categories": [
+       "travel_preferences"
+      ],
+      "purposes": [
+       "https://purposes.example/travel-booking"
+      ],
+      "actions": [
+       "read"
+      ]
+     },
+     "expect": {
+      "ok": {
+       "state": "pending"
+      }
+     }
+    },
+    {
+     "provider": "decide",
+     "on": "c1",
+     "decision": "approve"
+    },
+    {
+     "provider": "advance",
+     "seconds": 400
+    },
+    {
+     "provider": "pause",
+     "seconds": 1.5
+    },
+    {
+     "call": "waitForGrant",
+     "on": "c1",
+     "with": {
+      "timeoutSeconds": 2
+     },
+     "expect": {
+      "ok": {
+       "state": "pending"
+      }
+     }
+    },
+    {
+     "provider": "decide",
+     "on": "c1",
+     "decision": "elect"
+    },
+    {
+     "provider": "pause",
+     "seconds": 1.5
+    },
+    {
+     "call": "waitForGrant",
+     "on": "c1",
+     "with": {
+      "timeoutSeconds": 5
+     },
+     "expect": {
+      "ok": {
+       "state": "granted",
+       "persistent": true
+      }
+     }
+    },
+    {
+     "call": "confirm",
+     "on": "c1"
+    },
+    {
+     "provider": "advance",
+     "seconds": 14400
+    },
+    {
+     "call": "connections",
+     "expect": {
+      "ok": {
+       "connections": [
+        {
+         "state": "granted",
+         "persistent": true
+        }
+       ]
+      }
+     }
     }
    ]
   }
