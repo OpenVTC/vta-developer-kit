@@ -174,8 +174,7 @@ export class OpenOffer {
   }
 
   async #proven(doc: Doc, signer: string, nowMs: number): Promise<boolean> {
-    const proof = doc.proof;
-    if (!proof || Array.isArray(proof) || proof.proofPurpose !== "authentication") return false;
+    if (!doc.proof || ![doc.proof].flat().every((p) => p?.proofPurpose === "authentication")) return false;
     return verifyProof(doc, signer, (d) => this.#resolve(d), () => nowMs);
   }
 
