@@ -85,9 +85,9 @@ function requiredSuites(document: DidDocument, purpose: ProofPurpose): string[] 
 /** How far ahead of the service's clock a proof may be made, as in the Trust Tasks library's verifier. */
 const PROOF_SKEW_MS = 60_000;
 
-/** Whether the proof was not made in the future and has not expired. Each time may be absent; one that cannot be read refuses. */
+/** Whether the proof was not made in the future and has not expired, which it has at `expires` itself. Each time may be absent; one that cannot be read refuses. */
 function isCurrent({ created, expires }: Json, nowMs: number): boolean {
-  return (created === undefined || instant(created) <= nowMs + PROOF_SKEW_MS) && (expires === undefined || instant(expires) >= nowMs);
+  return (created === undefined || instant(created) <= nowMs + PROOF_SKEW_MS) && (expires === undefined || instant(expires) > nowMs);
 }
 
 /** The milliseconds of a date and time with an offset (RFC 3339), or NaN, which no comparison accepts. */

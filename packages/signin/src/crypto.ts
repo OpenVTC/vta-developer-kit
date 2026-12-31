@@ -26,7 +26,10 @@ export interface RealCryptoOptions {
   serviceDid: string;
   /** The 32-byte Ed25519 seed of the service's key. */
   seed: Uint8Array;
-  /** Resolves the DID documents of personas. Default: `did:key` only. */
+  /**
+   * Resolves the DID documents of personas. Default: `did:key` only.
+   * Return the document whole: without its `cryptoPosture` member, a missing ML-DSA proof is not noticed.
+   */
   resolver?: DidDocumentResolver;
   now?: () => number;
 }

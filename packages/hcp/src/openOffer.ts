@@ -57,7 +57,7 @@ export interface OpenOfferOptions {
   mediator: string;
   /** Opens the inbox for the site's `did:peer`. Called once, before the code is shown. */
   openInbox(site: SiteIdentity): OfferInbox | Promise<OfferInbox>;
-  /** Resolves a DID to its document (the VTA's, and the mediators'). Called only after the DID's text meets the host rules. */
+  /** Resolves a DID to its document (the VTA's, and the mediators'). Called only after the DID's text meets the host rules. Return the document whole: without its `cryptoPosture` member, a missing ML-DSA proof is not noticed. */
   resolveDid(did: string): Promise<DidDocument>;
   /** Opens the wire to the VTA that fetched, on the leg its document chose. Called once per binding, never before a fetch passes. */
   connect(target: { vtaDid: string; leg: Leg; mediator: string; document: DidDocument }): HcpWire | Promise<HcpWire>;

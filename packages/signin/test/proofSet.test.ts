@@ -125,9 +125,9 @@ test("a proof that was made in the future, or has expired, refuses the document"
     const proofValue = `z${base58.encode(ed25519.sign(new Uint8Array([...hash(config), ...hash(body)]), SEED))}`;
     return crypto().verify({ ...body, proof: { ...config, proofValue } }).then(() => true, () => false);
   };
-  for (const ok of [{}, { created: NOW }, { created: "2026-12-31T11:01:00+01:00" }, { created: NOW, expires: NOW }]) assert.ok(await accepted(ok), JSON.stringify(ok));
+  for (const ok of [{}, { created: NOW }, { created: "2026-12-31T11:01:00+01:00" }, { created: NOW, expires: "2026-12-31T10:00:01Z" }]) assert.ok(await accepted(ok), JSON.stringify(ok));
   for (const created of ["2026-12-31T10:01:01Z", "2026-02-30T10:00:00Z", "2026-12-31T10:00:00", "yesterday"]) assert.ok(!(await accepted({ created })), created);
-  for (const expires of ["2026-12-31T09:59:59Z", "never"]) assert.ok(!(await accepted({ created: NOW, expires })), expires);
+  for (const expires of [NOW, "2026-12-31T09:59:59Z", "never"]) assert.ok(!(await accepted({ created: NOW, expires })), expires);
 });
 
 for (const size of [44, 65]) {
