@@ -5,10 +5,10 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { ed25519 } from "@noble/curves/ed25519.js";
-import { sha384 } from "@noble/hashes/sha2.js";
+import { sha256, sha384 } from "@noble/hashes/sha2.js";
 import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import { attachEddsaJcsProof, jcsCanonicalize } from "@openvtc/rp-sdk";
-import { base64urlnopad } from "@scure/base";
+import { base58, base64urlnopad } from "@scure/base";
 import { RealCrypto, publicKeyMultibase, type Json } from "../src/index.js";
 import { publicKeyOf, signatureVerifies } from "../src/proof.js";
 import { ALICE, SERVICE } from "./rig.js";
@@ -29,9 +29,11 @@ const DOCUMENT: Json = {
 };
 const copy = (v: Json): Json => JSON.parse(JSON.stringify(v));
 
+const NOW = "2026-12-31T10:00:00Z";
+
 async function signed(proofPurpose: "authentication" | "assertionMethod"): Promise<Json> {
   const body = { id: "urn:uuid:1", type: "https://trusttasks.org/spec/x/0.1", issuer: ALICE, recipient: SERVICE, payload: { a: 1 } };
-  const { proof: ed } = (await attachEddsaJcsProof(body, { verificationMethod: ED, sign: (i) => ed25519.sign(i, SEED) }, { proofPurpose, created: "2026-12-31T10:00:00Z" })) as Json;
+  const { proof: ed } = (await attachEddsaJcsProof(body, { verificationMethod: ED, sign: (i) => ed25519.sign(i, SEED) }, { proofPurpose, created: NOW })) as Json;
   const { proofValue: _v, ...rest } = ed;
   const config = { ...rest, cryptosuite: "mldsa65-jcs-2024", verificationMethod: ML };
   const hash = (v: Json) => sha384(new TextEncoder().encode(jcsCanonicalize(v)));
@@ -40,7 +42,7 @@ async function signed(proofPurpose: "authentication" | "assertionMethod"): Promi
 }
 
 function crypto(document = DOCUMENT) {
-  const c = new RealCrypto({ serviceDid: SERVICE, seed: SEED, resolver: { resolveDidDocument: async () => document as never } });
+  const c = new RealCrypto({ serviceDid: SERVICE, seed: SEED, now: () => Date.parse(NOW) / 1000, resolver: { resolveDidDocument: async () => document as never } });
   return { verify: (doc: Json) => c.verifyAuthentication(doc), c };
 }
 
@@ -112,6 +114,20 @@ test("a signer that declares the pq posture must send a proof for each ML-DSA ke
   await assert.rejects(crypto({ ...pq, verificationMethod: [edKey], authentication: [ED, pqKey] }).verify(alone), "an embedded key");
   const renewed = { ...pqKey, id: `${ML}-new` };
   await assert.rejects(crypto({ ...pq, verificationMethod: [edKey, renewed], authentication: [ED, renewed.id] }).verify(doc), "a proof by a key it does not list");
+});
+
+test("a proof that was made in the future, or has expired, refuses the document", async () => {
+  const accepted = async (times: Json): Promise<boolean> => {
+    const { proof, ...body } = await signed("authentication");
+    const { proofValue: _v, created: _c, ...rest } = proof[0];
+    const config = { ...rest, ...times };
+    const hash = (v: Json) => sha256(new TextEncoder().encode(jcsCanonicalize(v)));
+    const proofValue = `z${base58.encode(ed25519.sign(new Uint8Array([...hash(config), ...hash(body)]), SEED))}`;
+    return crypto().verify({ ...body, proof: { ...config, proofValue } }).then(() => true, () => false);
+  };
+  for (const ok of [{}, { created: NOW }, { created: "2026-12-31T11:01:00+01:00" }, { created: NOW, expires: NOW }]) assert.ok(await accepted(ok), JSON.stringify(ok));
+  for (const created of ["2026-12-31T10:01:01Z", "2026-02-30T10:00:00Z", "2026-12-31T10:00:00", "yesterday"]) assert.ok(!(await accepted({ created })), created);
+  for (const expires of ["2026-12-31T09:59:59Z", "never"]) assert.ok(!(await accepted({ created: NOW, expires })), expires);
 });
 
 for (const size of [44, 65]) {

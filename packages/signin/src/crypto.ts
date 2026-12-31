@@ -45,12 +45,16 @@ export class RealCrypto implements Crypto {
     this.#resolver = opts.resolver ?? new DidKeyDocumentResolver();
   }
 
+  #nowMs(): number {
+    return (this.#opts.now?.() ?? Date.now() / 1000) * 1000;
+  }
+
   async #sign(doc: Json, purpose: ProofPurpose): Promise<void> {
     const signer = {
       verificationMethod: `${this.#opts.serviceDid}#key-0`,
       sign: (input: Uint8Array) => ed25519.sign(input, this.#opts.seed),
     };
-    const created = isoSeconds(new Date((this.#opts.now?.() ?? Date.now() / 1000) * 1000));
+    const created = isoSeconds(new Date(this.#nowMs()));
     const signed = await attachEddsaJcsProof(doc, signer, { proofPurpose: purpose, created });
     doc.proof = signed.proof;
   }
@@ -62,9 +66,9 @@ export class RealCrypto implements Crypto {
   }
 
   verifyAuthentication(received: Json): Promise<string> {
-    return verifyProofs(received, "authentication", this.#resolver);
+    return verifyProofs(received, "authentication", this.#resolver, this.#nowMs());
   }
   verifyAssertion(received: Json, _typeUri: string): Promise<string> {
-    return verifyProofs(received, "assertionMethod", this.#resolver);
+    return verifyProofs(received, "assertionMethod", this.#resolver, this.#nowMs());
   }
 }

@@ -37,12 +37,13 @@ const MAX_MULTIBASE = 6_500;
  * Check every proof of `doc`, each made for `purpose` by a key that its issuer's DID document lists for it.
  *
  * - Every proof must be valid. One that is not, or whose suite this package does not know, refuses the document.
+ * - None may have been made in the future, or have expired.
  * - The Ed25519 proof must be there.
  * - An issuer whose DID document declares the `pq` posture must also send a proof for each ML-DSA suite it lists a key for.
  *
  * Returns the proven signer, the document's issuer. Throws if the document is refused.
  */
-export async function verifyProofs(doc: Json, purpose: ProofPurpose, resolver: DidDocumentResolver): Promise<string> {
+export async function verifyProofs(doc: Json, purpose: ProofPurpose, resolver: DidDocumentResolver, nowMs: number): Promise<string> {
   const issuer = doc.issuer;
   if (typeof issuer !== "string") throw new Error("no issuer");
   const proofs: Json[] = Array.isArray(doc.proof) ? doc.proof : [doc.proof];
@@ -55,6 +56,7 @@ export async function verifyProofs(doc: Json, purpose: ProofPurpose, resolver: D
     const vm = proof.verificationMethod;
     if (typeof vm !== "string" || !vm.startsWith(`${issuer}#`)) throw new Error("verification method is not the issuer's");
     if (typeof proof.proofValue !== "string") throw new Error("no proofValue");
+    if (!isCurrent(proof, nowMs)) throw new Error("the proof was made in the future, or has expired");
   }
   const suites = new Set(proofs.map((p) => p.cryptosuite));
   if (!suites.has(ED25519)) throw new Error("an Ed25519 proof is required");
@@ -78,6 +80,23 @@ function requiredSuites(document: DidDocument, purpose: ProofPurpose): string[] 
   if ((document as Json).cryptoPosture !== "pq") return [];
   const keys = (document[purpose] ?? []).map((entry) => methodIn(document, typeof entry === "string" ? entry : entry.id, purpose)?.publicKeyMultibase);
   return [...SUITES].filter(([, suite]) => keys.some((k) => k !== undefined && isOfType(decodeMultibase(k), suite))).map(([name]) => name);
+}
+
+/** How far ahead of the service's clock a proof may be made, as in the Trust Tasks library's verifier. */
+const PROOF_SKEW_MS = 60_000;
+
+/** Whether the proof was not made in the future and has not expired. Each time may be absent; one that cannot be read refuses. */
+function isCurrent({ created, expires }: Json, nowMs: number): boolean {
+  return (created === undefined || instant(created) <= nowMs + PROOF_SKEW_MS) && (expires === undefined || instant(expires) >= nowMs);
+}
+
+/** The milliseconds of a date and time with an offset (RFC 3339), or NaN, which no comparison accepts. */
+function instant(text: unknown): number {
+  const m = typeof text === "string" ? /^(\d{4}-\d\d-\d\d)T\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)$/.exec(text) : null;
+  // `Date.parse` makes 2 March of 30 February: the day must come back as it was written.
+  const midnight = m ? Date.parse(`${m[1]}T00:00:00Z`) : NaN;
+  if (!m || Number.isNaN(midnight) || !new Date(midnight).toISOString().startsWith(m[1]!)) return NaN;
+  return Date.parse(m[0]);
 }
 
 /** Whether the signature of `proof` over `body` (a document without its `proof`) verifies with the raw public key `key`. */
