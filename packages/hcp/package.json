@@ -24,7 +24,7 @@
   },
   "dependencies": {
     "@vta-developer-kit/interface": "*",
-    "@openvtc/trust-tasks": "0.32.3",
+    "@openvtc/trust-tasks": "0.32.4",
     "@openvtc/trust-tasks-proof": "0.2.11",
     "@openvtc/trust-tasks-tsp": "0.3.3",
     "@openvtc/vti-didcomm-js": "0.18.0",
