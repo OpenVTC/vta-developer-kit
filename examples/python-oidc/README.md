@@ -10,7 +10,8 @@ Neither needs Rust.
 
 ## What you need
 
-- Python 3.10 or newer with `venv`.
+- Python 3.11 or newer with `venv` (Authlib 1.10 needs it; on an older Python, `pip install` fails with "No matching
+  distribution found for Authlib").
 - **A provider**: a running `vti-oidc-provider` with a public `https://` address, which you or your organisation operates.
   Its [operator guide](https://github.com/OpenVTC/verifiable-trust-infrastructure/blob/main/vti-oidc-provider/README.md#operator-guide)
   says how to set one up beside a VTA. With none, [try it locally](#try-it-with-no-phone) first.
