@@ -42,7 +42,7 @@ required-features = ["fake-vta"]
 
 [dependencies]
 # A git dependency on one commit of VTI `main`, moved with scripts/pin-vti.sh (docs/VTI-DEPENDENCIES.md).
-vta-hcp-client = { git = "https://github.com/OpenVTC/verifiable-trust-infrastructure", rev = "0f56ced49af907a19ac5e35b9dbd401a045d267d" }
+vta-hcp-client = { git = "https://github.com/OpenVTC/verifiable-trust-infrastructure", rev = "ffca43e06f47a39f32f93de7fe4df023c1592711" }
 vta-kit-interface = { path = "../../crates/vta-kit-interface", default-features = false }
 trust-tasks-rs = { version = "0.48", default-features = false, features = ["validate"] }
 
