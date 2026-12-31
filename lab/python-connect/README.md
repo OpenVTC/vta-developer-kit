@@ -11,7 +11,8 @@ STARTER=<openvti-starter checkout> VTA_KIT_BIN=<…>/vta-kit-connect lab/python-
 A fresh stack per transport (TSP, then DIDComm with the VTA's TSP service off), the service and the Python programs in
 containers that share one network namespace (the service listens on loopback only), and the lab's stand-in wallet. It
 checks: request and approve, which transport carried it, confirm, query, restart of the service, revoke, decline,
-create (twice with one idempotency key) and revise, and a revocation made while the service was down.
+create (twice with one idempotency key) and revise, a revocation made while the service was down, and a grant to keep
+(approve, elect, a restart after which the service renews the token with the client's key, revoke).
 
 To check the wheel instead (`examples/python-connect/build-wheel.sh`), set `VTA_KIT_WHEEL=<wheel>` in place of
 `VTA_KIT_BIN`: the service and the client are then the ones `pip install` puts in a Python image with no Rust.
