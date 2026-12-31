@@ -3,6 +3,18 @@
 `vta_connect` (standard library only) and `example.py`, for a Python application that reaches a person's VTA through
 [the connect service](../../modules/connect-service/README.md). This is support for a language with no native library.
 
+## The number to show the person
+
+While a request is pending the connection has `matchNumber`, four digits. **Show it to the person**: Tessero Keyring asks
+for it before they can approve, and gives one try. `example.py` prints it before it waits:
+
+```
+Approve the request in your wallet.
+If it asks for a number, type: 4821
+```
+
+A wrong number ends the request; through a VTI VTA it reads as `declined`. Ask again for a new request and number.
+
 ## Without Rust: the wheel
 
 The wheel carries the service binary (`vta-kit-connect`, on `PATH` after install) and the client. It is **not

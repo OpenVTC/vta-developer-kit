@@ -38,6 +38,7 @@ test("a visit: connect, approve, review, confirm, use, revoke (headless, on the 
   const visit = createVisit({ client, vta: "did:web:vta.example.com", onChange: (s) => seen.push(s.phase) });
   await visit.connect();
   assert.equal(visit.state.phase, "waiting");
+  assert.match(visit.state.connection.matchNumber, /^\d{4}$/, "there is a number to show the person");
   await visit.poll();
   assert.equal(visit.state.phase, "waiting");
   provider.decide(visit.state.connection.id, "approve");

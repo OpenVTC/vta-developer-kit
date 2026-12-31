@@ -9,6 +9,10 @@ function render(s) {
   $("phase").textContent = s.phase;
   const arrived = s.phase === "review" ? s.arrived : s.used;
   $("entries").innerHTML = arrived.map((e) => `<li>${esc(e.value)}</li>`).join("") || "<li class=empty>nothing yet</li>";
+  // Shown while the request is open: some wallets ask for it before the person can approve.
+  const number = s.phase === "waiting" ? s.connection?.matchNumber : undefined;
+  $("number").hidden = !number;
+  $("match-number").textContent = number ?? "";
   $("review").hidden = s.phase !== "review";
   $("use").hidden = s.phase !== "connected";
   $("connect").disabled = s.phase !== "idle" && s.phase !== "ended";

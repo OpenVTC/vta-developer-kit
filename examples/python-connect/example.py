@@ -31,6 +31,8 @@ def connect(client: ConnectClient, vta: str, state: Path = STATE, wait_seconds: 
     """
     conn = client.request_access(vta, "Trip planner", [CATEGORY], [PURPOSE], ["read"])
     state.write_text(json.dumps({"connection": conn["id"]}))
+    if conn["state"] == "pending":
+        show_number(conn)
     wait, waited = 1, 0
     while conn["state"] == "pending":
         try:
@@ -44,6 +46,14 @@ def connect(client: ConnectClient, vta: str, state: Path = STATE, wait_seconds: 
             sleep(pause)
             wait, waited = min(wait * 2, LONGEST_WAIT), waited + pause
     return conn
+
+
+def show_number(conn: dict, out=None) -> None:
+    """Tell the person the match number, before waiting: without it some wallets cannot approve."""
+    print("Approve the request in your wallet.", file=out or sys.stderr)
+    if conn.get("matchNumber"):
+        print(f"If it asks for a number, type: {conn['matchNumber']}", file=out or sys.stderr)
+    (out or sys.stderr).flush()
 
 
 def resume(client: ConnectClient, state: Path = STATE) -> dict:
