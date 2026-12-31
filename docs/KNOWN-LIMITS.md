@@ -83,7 +83,7 @@ to level 2, now fixed in the lab). If you write your own client, choose the key 
   a grant's expiry and a rate-limited refusal. That run used a debug build of the service.
 - The wheel (`examples/python-connect/build-wheel.sh`, not published) has been built and run for Linux x86_64 only. Lab
   case 6 passed from an installed wheel (a release build) on 2026-12-30, over TSP and DIDComm, at VTI pin `ffca43e06`
-  (the installed binary's sha256 starts `9d6cc49cb297ef73`). Not built or run: arm64, macOS, Windows.
+  (last at commit `1dc23bf`; `lab/RESULTS.md` has the binaries' sha256). Not built or run: arm64, macOS, Windows.
 - Grants to keep (`requestAccessPersistent`): lab case 6 runs the election, a restart that renews the token with the
   client's key, and a revocation, against a real VTA. **Not** run against a real VTA: the renewal of a token at its
   24-hour end, a refused renewal, a kept grant with an end of its own, and an approval left unelected until `electBy`,
