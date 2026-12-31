@@ -18,6 +18,8 @@ def main(argv: list) -> int:
         if argv[0] == "ask":
             conn = client.request_access_persistent(argv[1], "Trip planner", [CATEGORY], [PURPOSE], ["read"])
             STATE.write_text(json.dumps({"connection": conn["id"]}))
+            # the driver reads it, as a person would, and checks it against the consent request
+            print(f"If your wallet asks for a number, type: {conn['matchNumber']}", file=sys.stderr, flush=True)
             while conn["state"] == "pending":
                 conn = client.wait_for_grant(conn["id"], 60)
             client.confirm(conn["id"])

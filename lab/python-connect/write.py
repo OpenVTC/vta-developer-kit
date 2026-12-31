@@ -14,6 +14,8 @@ def main(vta: str) -> int:
     client = ConnectClient.from_env()
     try:
         conn = client.request_access(vta, "Trip planner", [CATEGORY], [PURPOSE], ["read", "write"])
+        # the driver reads it, as a person would, and checks it against the consent request
+        print(f"If your wallet asks for a number, type: {conn['matchNumber']}", file=sys.stderr, flush=True)
         while conn["state"] == "pending":
             conn = client.wait_for_grant(conn["id"], 60)
         client.confirm(conn["id"])

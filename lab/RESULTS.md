@@ -2,7 +2,7 @@
 
 Run: 2026-12-30T20:21:54.171Z. Stack: vta:0.111.0-34414d8f sha256:f808d8f03a83, mediator:0.57.0-f00e34d5 sha256:e5cda0400eed (images consumed, not built); names vta.hcplab.test and mediator.hcplab.test behind a Caddy front with its own CA; DIDComm through the real mediator. One Linux host, one run, a stand-in wallet (the VTA admin did:key and HCP management client). No phone.
 
-**18 pass, 0 fail, 3 not run.** Every row is from this run's output; a not-run row says why.
+**16 pass, 0 fail, 3 not run.** Every row is from this run's output; a not-run row says why. Case 6 was run on its own, later: see below.
 
 | Id | Check | Result | Output or reason |
 |---|---|---|---|
@@ -24,8 +24,17 @@ Run: 2026-12-30T20:21:54.171Z. Stack: vta:0.111.0-34414d8f sha256:f808d8f03a83, 
 | Q3 | open question 3: does the VTA resolve did:peer:2 for TSP and for proofs? | pass | yes: the VTA resolved the site's did:peer:2 to reach it (TSP and DIDComm legs both used) and verified the site's signed answer and request (the held request reached the wallet; the VTA then pushed the grant to the did:peer). |
 | 2b | known-VTA one scan (plan step 10a) | not-run | The TypeScript library has no known-VTA variant: step 10d built only the open offer (docs/assumptions.md, step 10d); 10a is the Rust `offer_by_code` with `mint_site_for(vta_did)`. The open offer (2c) runs the same fetch and hand-over without the address question. Not run in TypeScript. |
 | 2c-v02 | open one scan with fetch-request 0.2 (VTI #3261, 4,096-character DIDs) | not-run | The driver sends fetch-request 0.1 only (what 2c-didcomm and 2c-tsp ran). This image serves 0.2 as well; it was not exercised. |
-| 6-tsp | the connect service and the Python example against the real VTA, over TSP | pass | request and approve: pass; transport: pass; confirm: pass; query: pass; restart: pass; revoke: pass; decline: pass; create and revise: pass; revoke while the service is down: pass |
-| 6-didcomm | the connect service and the Python example against the real VTA, over DIDComm | pass | request and approve: pass; transport: pass; confirm: pass; query: pass; restart: pass; revoke: pass; decline: pass; create and revise: pass; revoke while the service is down: pass |
 | 7 | Rust vta-hcp-client e2e (hcp_e2e, VTI hcp-14): TSP and DIDComm, hold, approve, query, revoke notice, persistent, restart | pass | cargo rc=0; test hcp_e2e::the_hcp_client_over_didcomm_end_to_end ... ok; test hcp_e2e::the_hcp_client_over_tsp_end_to_end ... ok; test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 28 filtered out; finished in 28.19s. It runs the VTI repo test with its embedded MockVta and mediator, so it is the reference for the Rust client, not a run against this lab stack. |
+
+## Case 6: the connect service and the Python example
+
+Run: 2026-12-31T04:19:45Z at commit `1dc23bf`, on its own (`lab/python-connect/run.sh`), once with a locally built debug binary and once from an installed wheel (release build). Same images as above, one Linux host, a stand-in wallet. No phone.
+
+| Id | Service | Check | Result | Output or reason |
+|---|---|---|---|---|
+| 6-tsp | debug binary | the connect service and the Python example against the real VTA, over TSP | pass | request and approve: pass; transport: pass; confirm: pass; query: pass; restart: pass; revoke: pass; decline: pass; create and revise: pass; match number: pass; revoke while the service is down: pass; keep: approve and elect: pass; keep: renewed after a restart: pass; keep: revoke: pass [binary sha256 f2dd56c171282593ce33d5c3d633fb4587ccc46a2ba9a8850a1c9a0b0e9c8321; VTI pin of this checkout ffca43e06] |
+| 6-didcomm | debug binary | the connect service and the Python example against the real VTA, over DIDComm | pass | request and approve: pass; transport: pass; confirm: pass; query: pass; restart: pass; revoke: pass; decline: pass; create and revise: pass; match number: pass; revoke while the service is down: pass; keep: approve and elect: pass; keep: renewed after a restart: pass; keep: revoke: pass [binary sha256 f2dd56c171282593ce33d5c3d633fb4587ccc46a2ba9a8850a1c9a0b0e9c8321; VTI pin of this checkout ffca43e06] |
+| 6-tsp | installed wheel | the connect service and the Python example against the real VTA, over TSP | pass | request and approve: pass; transport: pass; confirm: pass; query: pass; restart: pass; revoke: pass; decline: pass; create and revise: pass; match number: pass; revoke while the service is down: pass; keep: approve and elect: pass; keep: renewed after a restart: pass; keep: revoke: pass [wheel install; binary sha256 fdbad18b0bc0a88121f2d9af0d72b92e59bc47d4106a59a93f966e4e8c3e52f9; VTI pin of this checkout ffca43e06] |
+| 6-didcomm | installed wheel | the connect service and the Python example against the real VTA, over DIDComm | pass | request and approve: pass; transport: pass; confirm: pass; query: pass; restart: pass; revoke: pass; decline: pass; create and revise: pass; match number: pass; revoke while the service is down: pass; keep: approve and elect: pass; keep: renewed after a restart: pass; keep: revoke: pass [wheel install; binary sha256 fdbad18b0bc0a88121f2d9af0d72b92e59bc47d4106a59a93f966e4e8c3e52f9; VTI pin of this checkout ffca43e06] |
 
 Phone-only checks left for a person: see docs/assumptions.md, "Lab".

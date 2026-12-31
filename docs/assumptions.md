@@ -834,3 +834,13 @@ and the signed `vta-answer` (F-L9). Row 7 (Rust `hcp_e2e`) is in RESULTS.md with
 name a host it cannot see. Reason: a deny-list of host-naming methods lets a new one through (`did:webs:localhost:...` did).
 Fallback: if a method that names no host is needed, add it to the allow list in `packages/hcp/src/hostRules.ts` with a test.
 The contract cases and the fake VTA use `did:web:vta.example.com` for this reason (they used `did:example:vta`).
+
+## The match number on a pending connection
+
+**Assumption: the field is `matchNumber` on `ConnectionInfo`, on a pending connection only.** Reason: the person cannot
+approve in Tessero Keyring without it, the client is what can compute it (the VTA sends none: it is
+`SHA-256(threadId || 0x00 || clientVid) mod 10000`, as Keyring's `hcp/matchNumber.ts` and `vta-hcp-client::match_number`
+compute it), and a granted or ended connection has no use for it. The design note's §3.3, which keeps the number out of the
+interface, needs the same change in the VTI repository. Fallback: a `matchNumber` operation beside the interface.
+
+**S4-2 still holds.** A wrong number reads `declined` against a real VTA, so `denied` is not reported for it.

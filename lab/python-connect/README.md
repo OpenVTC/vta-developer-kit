@@ -8,6 +8,9 @@ npm ci && npm run build
 STARTER=<openvti-starter checkout> VTA_KIT_BIN=<…>/vta-kit-connect lab/python-connect/run.sh
 ```
 
+For each request it also checks that the number the program showed is the one a wallet computes from the consent request it
+received (the thread and the requester), as Tessero Keyring does.
+
 A fresh stack per transport (TSP, then DIDComm with the VTA's TSP service off), the service and the Python programs in
 containers that share one network namespace (the service listens on loopback only), and the lab's stand-in wallet. It
 checks: request and approve, which transport carried it, confirm, query, restart of the service, revoke, decline,

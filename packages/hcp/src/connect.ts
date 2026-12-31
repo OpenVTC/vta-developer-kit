@@ -161,7 +161,7 @@ export class ConnectScan {
   get threadId(): string {
     return `urn:uuid:${this.#id}`;
   }
-  /** The four digits the site shows once the request is sent: Keyring's convention, not part of the interface. */
+  /** The four digits the site shows once the request is sent: Keyring's convention (spec/interface.md, "The match number"). */
   get number(): string {
     return matchNumber(this.threadId, this.#client.identity.did);
   }

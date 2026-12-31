@@ -15,6 +15,7 @@ use vta_hcp_client::{
     ClientSecrets, EndReason, GrantInfo, GrantStatus, GrantStore, HcpClient, HcpConfig, HcpError as LibError, HcpEvent,
     HcpObserver, HcpWire, QueryArgs,
 };
+use vta_kit_interface::links::match_number;
 use vta_kit_interface::{AccessRequest, ErrorCode, GrantType, HcpError, Reason};
 
 use crate::clock::Clock;
@@ -69,6 +70,8 @@ struct Meta {
     /// The caller's name for the connection. After a restart it is the configured application name: the library keeps
     /// no label with a grant.
     label: String,
+    /// The four digits a wallet may ask the person to type, while the request is pending (spec/interface.md).
+    match_number: Option<String>,
     requested_ms: u64,
     /// How long it may stay pending: the hold, and for a grant to keep the VTA's election window after it.
     pending_ms: u64,
@@ -474,6 +477,7 @@ impl Connector {
                 metas.entry(handle.clone()).or_insert_with(|| Meta {
                     vta: vta.clone(),
                     label: self.app_name.clone(),
+                    match_number: None,
                     requested_ms: self.clock.now_ms(),
                     pending_ms: self.pending_ms(true),
                     end_ms: ends.get(&handle).copied(),
@@ -540,7 +544,7 @@ impl Connector {
             .await
             .ok_or_else(|| HcpError::not_connected(Reason::UnknownConnection))?;
         let now = self.clock.now_ms();
-        let (requested, pending_ms, decided, label, known_end) = {
+        let (requested, pending_ms, decided, label, known_end, number) = {
             let mut metas = self.metas.lock().unwrap_or_else(|e| e.into_inner());
             let m = metas
                 .get_mut(id)
@@ -548,7 +552,14 @@ impl Connector {
             if let GrantStatus::Granted(info) = &status {
                 m.end_ms = grant_end_ms(info).or(m.end_ms);
             }
-            (m.requested_ms, m.pending_ms, m.ended, m.label.clone(), m.end_ms)
+            (
+                m.requested_ms,
+                m.pending_ms,
+                m.ended,
+                m.label.clone(),
+                m.end_ms,
+                m.match_number.clone(),
+            )
         };
         let base = |state: &str| {
             let mut o = Map::new();
@@ -615,6 +626,9 @@ impl Connector {
                 }
                 let mut o = base("pending");
                 o.insert("confirmed".into(), json!(false));
+                if let Some(n) = number {
+                    o.insert("matchNumber".into(), json!(n));
+                }
                 Ok((Value::Object(o), None))
             }
         }
@@ -763,6 +777,11 @@ impl Connector {
             Meta {
                 vta: request.target.vta.clone(),
                 label: request.label.clone(),
+                // What the person's wallet computes from the consent request: this request's thread and our DID.
+                match_number: match &status {
+                    GrantStatus::Pending { thread_id, .. } => Some(match_number(thread_id, client.did())),
+                    _ => None,
+                },
                 end_ms: None,
                 requested_ms,
                 pending_ms: self.pending_ms(persistent),

@@ -4,7 +4,7 @@
  "skipped": [
   {
    "id": "a-wrong-number-reads-as-not-connected",
-   "reason": "A wrong number belongs to the connect scan, which the service does not offer (its target is a VTA the application names). Nothing in the service can end a connection as denied after a number."
+   "reason": "A VTA does not send the cause of a refusal and the Rust library carries none, so through the service a wrong number reads as `declined`, not `denied`."
   },
   {
    "id": "the-provider-s-rate-limit-carries-retryAfter",

@@ -1,6 +1,7 @@
 """The Python example against the running service and a fake VTA: connect, survive a restart, be revoked."""
 
 import contextlib
+import hashlib
 import io
 import json
 import sys
@@ -27,9 +28,21 @@ class Example(unittest.TestCase):
         conn = self.client.request_access(self.rig.vta_did, "Trip planner", [example.CATEGORY], [example.PURPOSE], ["read", "write"])
         self.assertEqual(conn["state"], "pending")
         self.assertEqual(conn["label"], "Trip planner")   # the caller's label, as the interface says
+        self.assertRegex(conn["matchNumber"], "^[0-9]{4}$")
         self.assertFalse(conn["confirmed"])
         self.rig.control("decide", {"index": 0, "decision": "approve"})
         return self.client.wait_for_grant(conn["id"], 10)
+
+    def test_the_number_is_the_one_a_wallet_computes_from_what_the_vta_received(self):
+        for ask in (self.client.request_access, self.client.request_access_persistent):
+            conn = ask(self.rig.vta_did, "Trip planner", [example.CATEGORY], [example.PURPOSE], ["read"])
+            thread, issuer = self.rig.state()["held"][-1]
+            digest = hashlib.sha256(thread.encode() + b"\0" + issuer.encode()).digest()
+            self.assertEqual(conn["matchNumber"], f"{int.from_bytes(digest[:4], 'big') % 10000:04d}")
+            self.assertEqual(self.client.connections()[-1]["matchNumber"], conn["matchNumber"])
+        self.rig.control("decide", {"index": 0, "decision": "approve"})
+        first = self.client.connections()[0]["id"]
+        self.assertNotIn("matchNumber", self.client.wait_for_grant(first, 10))
 
     def test_connects_shows_what_arrived_and_waits_for_the_confirm(self):
         conn = self.connect_and_approve()
@@ -288,7 +301,7 @@ class Answers:
         self.answers = list(answers)
 
     def request_access(self, *_):
-        return {"id": "c1", "state": "pending"}
+        return {"id": "c1", "state": "pending", "matchNumber": "0042"}
 
     def wait_for_grant(self, *_):
         answer = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
@@ -301,8 +314,21 @@ class Waiting(unittest.TestCase):
     def connect(self, *answers):
         self.pauses = []
         state = Path(tempfile.mkdtemp()) / "connection.json"
-        with contextlib.redirect_stderr(io.StringIO()):
+        with contextlib.redirect_stderr(io.StringIO()) as self.said:
             return example.connect(Answers(*answers), "did:web:vta.example.com", state, sleep=self.pauses.append)
+
+    def test_shows_the_number_before_it_waits(self):
+        said_when_asked = []
+
+        class Waits(Answers):
+            def wait_for_grant(inner, *_):
+                said_when_asked.append(sys.stderr.getvalue())
+                return super().wait_for_grant()
+
+        state = Path(tempfile.mkdtemp()) / "connection.json"
+        with contextlib.redirect_stderr(io.StringIO()):
+            example.connect(Waits({"id": "c1", "state": "granted"}), "did:web:vta.example.com", state)
+        self.assertIn("type: 0042", said_when_asked[0])
 
     def test_waits_as_told_and_longer_each_time_when_not_told(self):
         busy, granted = ConnectError("subject-unavailable"), {"id": "c1", "state": "granted"}

@@ -4,6 +4,7 @@ the native Python client (plan step 12): the same steps with the same expectatio
 a provider control."""
 
 import json
+import re
 import time
 
 from vta_connect import ConnectClient
@@ -29,6 +30,10 @@ def subset(want, got, at="value"):
         assert isinstance(got, list) and len(got) == len(want), f"{at}: wanted {want}, got {got}"
         for i, (w, g) in enumerate(zip(want, got)):
             subset(w, g, f"{at}[{i}]")
+    elif isinstance(want, dict) and "$fourDigits" in want:
+        assert isinstance(got, str) and re.fullmatch("[0-9]{4}", got), f"{at}: wanted four digits, got {got!r}"
+    elif isinstance(want, dict) and "$absent" in want:
+        assert got is None, f"{at}: wanted nothing, got {got!r}"
     elif isinstance(want, dict):
         assert isinstance(got, dict), f"{at}: wanted an object, got {got}"
         for k, w in want.items():

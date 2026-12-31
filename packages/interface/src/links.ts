@@ -1,7 +1,6 @@
 /**
- * Link and number helpers, compatible with Keyring's conventions (spec/vectors/). They are not part of the interface:
- * the match number in particular is Keyring's convention, computed from what the code carries, and is not to be made a
- * requirement (design note §3.3).
+ * Link and number helpers, compatible with Keyring's conventions (spec/vectors/). The links are not part of the
+ * interface. The match number is Keyring's convention; a pending connection carries it (spec/interface.md).
  */
 import { createHash } from "node:crypto";
 

@@ -46,6 +46,12 @@ The body is the interface's input with the connection named in `connection` (the
 | `discover` | `{}` | what the service is, its operations, and `proofStopsAt: "service"` (note section 3.1, rule 6) |
 | `onEvent` | `after?`, `waitSeconds?` (at most 30) | `{"events": [Event], "cursor": n}` |
 
+**The match number.** A pending `ConnectionInfo` (from `requestAccess`, `requestAccessPersistent`, `waitForGrant` and
+`connections`) carries `matchNumber`, four digits the service computes from the request's thread and its client identity.
+The application shows it to the person: some wallets ask for it before approving (`spec/interface.md`, "The match
+number"). Show it only in the session that started the request: never by email, push or chat, and never one visitor's
+number to another. A wrong number ends the request and also counts toward Tessero Keyring's lockout.
+
 The rules of `spec/interface.md` hold as written: a new connection is unconfirmed, and until `confirm` reads are display
 only and writes fail `not-connected` (reason `unconfirmed`) with nothing sent to the VTA; errors carry one fixed message;
 a request outside the grant is `scope-denied` whatever the reason.
@@ -88,6 +94,7 @@ end reads as `expired`.
 ## What is not here
 
 - A connection by a code shown (the connect scan, one scan) is not offered: the target is a VTA the application names.
-  Wrong numbers (`denied` after a number) therefore cannot arise.
+- A wrong match number is not told apart from a "no" (`declined`): the VTA does not send the cause of a refusal, so
+  nothing in the service ends a connection as `denied` after a number.
 - `rate-limited`'s `retryAfter` is not reported: the Rust library does not carry the VTA's value through its error
   (`docs/assumptions.md`, S13-6).

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "algorithm": "first 4 bytes of SHA-256(UTF-8(threadId) || 0x00 || UTF-8(clientVid)), unsigned big-endian, modulo 10000, 4 digits with leading zeros",
-  "note": "Tests compatibility with Keyring. The number is not part of the interface.",
+  "note": "Tests compatibility with Keyring. A pending connection carries the number as matchNumber (spec/interface.md, 'The match number').",
   "cases": [
     {
       "threadId": "urn:uuid:7c2a9e41-5b3d-4f6a-8e1c-0a9b8d7c6e51",

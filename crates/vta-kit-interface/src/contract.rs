@@ -159,6 +159,15 @@ pub fn subset(want: &Value, got: &Value, at: &str) -> Result<(), String> {
                 .enumerate()
                 .try_for_each(|(i, (w, g))| subset(w, g, &format!("{at}[{i}]")))
         }
+        Value::Object(w) if w.contains_key("$fourDigits") => got
+            .as_str()
+            .filter(|s| s.len() == 4 && s.bytes().all(|b| b.is_ascii_digit()))
+            .map(|_| ())
+            .ok_or_else(|| format!("{at}: wanted four digits, got {got}")),
+        Value::Object(w) if w.contains_key("$absent") => got
+            .is_null()
+            .then_some(())
+            .ok_or_else(|| format!("{at}: wanted nothing, got {got}")),
         Value::Object(w) => {
             if !got.is_object() {
                 return Err(format!("{at}: wanted an object, got {got}"));

@@ -38,6 +38,11 @@ export interface ConnectionInfo {
   confirmed: boolean;
   label: string;
   vta: string;
+  /**
+   * Four digits, on a pending connection only. The application MUST show them to the person: some wallets ask for them
+   * before approving (spec/interface.md, "The match number").
+   */
+  matchNumber?: string;
   endedReason?: EndedReason;
   access?: Access;
   /** Unix seconds. */

@@ -143,6 +143,10 @@ pub struct ConnectionInfo {
     pub confirmed: bool,
     pub label: String,
     pub vta: String,
+    /// Four digits, on a pending connection only. The application MUST show them to the person: some wallets ask for
+    /// them before approving (`spec/interface.md`, "The match number").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub match_number: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ended_reason: Option<EndedReason>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
