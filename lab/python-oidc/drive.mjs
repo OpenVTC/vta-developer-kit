@@ -125,6 +125,10 @@ for (const [n, alg] of [[1, "ES256"], [2, "EdDSA"]]) {
     await kept.waitForTimeout(2000);
     await shot(kept, `${alg}-3-not-me`);
     const at = await text(kept);
+    // The refusal reached the app's callback and the app said so: a button that did nothing would fail here.
+    const url = new URL(kept.url());
+    expect(url.origin === new URL(APP(n)).origin && url.pathname === "/callback", `not at the app's callback: ${url.origin}${url.pathname}`);
+    expect(at.includes("did not complete"), at);
     await kept.goto(APP(n));
     expect(!(await signedIn(kept)), "signed in");
     return at.slice(0, 160);
