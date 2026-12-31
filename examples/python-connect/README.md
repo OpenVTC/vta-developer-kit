@@ -49,7 +49,9 @@ work.
 ## Run it
 
 The service and your program share one secret (at least 24 characters). The service keeps the identity it connects with,
-and the connections the person let it keep, sealed in its state directory.
+and the connections the person let it keep, sealed in its state directory. (Its
+log starts with a note that sessions are stored as plaintext: the records in that file are sealed, under `seal.key`
+beside it, so whoever can read the directory can open them. Keep it private.)
 
 ```sh
 export VTA_KIT_CONNECT_SECRET=$(head -c 32 /dev/urandom | base64)    # the service reads this
