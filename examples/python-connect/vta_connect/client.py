@@ -135,7 +135,8 @@ class ConnectClient:
     def request_access_persistent(self, vta: str, label: str, categories: Iterable[str], purposes: Iterable[str],
                                   actions: Iterable[str] = ("read",)) -> dict:
         """Ask for a connection to keep. The person decides separately whether to keep it: the granted connection says
-        `persistent: true` if they did, and is otherwise an ordinary temporary one."""
+        `persistent: true` if they did, and is otherwise an ordinary temporary one. An approval without that choice stays
+        `pending` until the VTA's election window closes (10 minutes after the request by default)."""
         return self.call("requestAccessPersistent", {"target": {"vta": vta}, "label": label,
                                                      "categories": list(categories), "purposes": list(purposes),
                                                      "actions": list(actions)})

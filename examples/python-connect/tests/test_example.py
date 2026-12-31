@@ -202,10 +202,40 @@ class Example(unittest.TestCase):
             self.client.query(conn["id"], example.PURPOSE)
         self.assertEqual(ended.exception.code, "expired")
 
-    def test_a_grant_the_person_does_not_keep_is_temporary(self):
-        conn = self.keep("approve")
+    def approved_and_not_elected(self):
+        """A grant to keep, approved and left waiting for the election for 400 seconds: still pending."""
+        conn = self.client.request_access_persistent(self.rig.vta_did, "Trip planner", [example.CATEGORY],
+                                                     [example.PURPOSE], ["read"])
+        self.rig.control("decide", {"index": 0, "decision": "approve"})
+        self.rig.control("advance", {"seconds": 400})     # past the 300 s hold a temporary request has
+        time.sleep(1.5)                                   # the library resubmits no sooner than the VTA's 1 s
+        self.assertEqual(self.client.connections()[0]["state"], "pending")
+        return conn
+
+    def test_a_grant_the_person_does_not_keep_is_temporary_from_electby(self):
+        conn = self.approved_and_not_elected()
+        self.rig.control("advance", {"seconds": 200})     # 600 s: the VTA's electBy
+        time.sleep(1.5)
+        conn = self.client.wait_for_grant(conn["id"], 10)
+        self.assertEqual(conn["state"], "granted")
         self.assertNotIn("persistent", conn)
         self.assertIn("expiresAt", conn)
+
+    def test_an_election_after_400_seconds_keeps_the_grant(self):
+        conn = self.approved_and_not_elected()
+        self.rig.control("decide", {"index": 0, "decision": "elect"})
+        time.sleep(1.5)
+        conn = self.client.wait_for_grant(conn["id"], 10)
+        self.assertEqual((conn["state"], conn["persistent"]), ("granted", True))
+        self.assertNotIn("expiresAt", conn)
+
+    def test_a_grant_to_keep_nobody_decides_expires_at_the_hold(self):
+        self.client.request_access_persistent(self.rig.vta_did, "Trip planner", [example.CATEGORY],
+                                              [example.PURPOSE], ["read"])
+        self.rig.control("advance", {"seconds": 301})
+        time.sleep(1.5)                                   # the VTA's answer ends it
+        ended = self.client.connections()[0]
+        self.assertEqual((ended["state"], ended["endedReason"]), ("ended", "expired"))
 
     def test_the_plain_request_stays_temporary_only(self):
         status, body = self.client.send("requestAccess", {

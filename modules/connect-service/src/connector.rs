@@ -70,6 +70,8 @@ struct Meta {
     /// no label with a grant.
     label: String,
     requested_ms: u64,
+    /// How long it may stay pending: the hold, and for a grant to keep the VTA's election window after it.
+    pending_ms: u64,
     /// When the grant ends (milliseconds), once it is known: what tells `expired` from `revoked` when the VTA refuses a token.
     end_ms: Option<u64>,
     /// Decided here (a hold that ran out, a grant past its end, an ending this service made), ahead of the library.
@@ -164,6 +166,7 @@ impl HcpObserver for Sink {
 pub struct Connector {
     app_name: String,
     hold_ms: u64,
+    election_window_ms: u64,
     clock: Arc<dyn Clock>,
     records: Arc<RecordStore>,
     #[cfg(feature = "fake-vta")]
@@ -327,12 +330,14 @@ impl Connector {
     pub fn new(
         app_name: impl Into<String>,
         hold_seconds: u64,
+        election_window_seconds: u64,
         clock: Arc<dyn Clock>,
         records: RecordStore,
     ) -> Arc<Self> {
         Arc::new(Self {
             app_name: app_name.into(),
-            hold_ms: hold_seconds * 1000,
+            hold_ms: hold_seconds.saturating_mul(1000),
+            election_window_ms: election_window_seconds.saturating_mul(1000),
             clock,
             records: Arc::new(records),
             #[cfg(feature = "fake-vta")]
@@ -470,11 +475,22 @@ impl Connector {
                     vta: vta.clone(),
                     label: self.app_name.clone(),
                     requested_ms: self.clock.now_ms(),
+                    pending_ms: self.pending_ms(true),
                     end_ms: ends.get(&handle).copied(),
                     ended: None,
                     seen_directives: HashSet::new(),
                 });
             }
+        }
+    }
+
+    /// How long a request may stay pending. An approved request for a grant to keep is held by the VTA until the
+    /// person elects, or its election window closes and the grant is issued temporary.
+    fn pending_ms(&self, persistent: bool) -> u64 {
+        if persistent {
+            self.hold_ms.saturating_add(self.election_window_ms)
+        } else {
+            self.hold_ms
         }
     }
 
@@ -524,7 +540,7 @@ impl Connector {
             .await
             .ok_or_else(|| HcpError::not_connected(Reason::UnknownConnection))?;
         let now = self.clock.now_ms();
-        let (requested, decided, label, known_end) = {
+        let (requested, pending_ms, decided, label, known_end) = {
             let mut metas = self.metas.lock().unwrap_or_else(|e| e.into_inner());
             let m = metas
                 .get_mut(id)
@@ -532,7 +548,7 @@ impl Connector {
             if let GrantStatus::Granted(info) = &status {
                 m.end_ms = grant_end_ms(info).or(m.end_ms);
             }
-            (m.requested_ms, m.ended, m.label.clone(), m.end_ms)
+            (m.requested_ms, m.pending_ms, m.ended, m.label.clone(), m.end_ms)
         };
         let base = |state: &str| {
             let mut o = Map::new();
@@ -593,7 +609,7 @@ impl Connector {
                 Ok((ended(base("ended"), how), None))
             }
             _ => {
-                if now.saturating_sub(requested) >= self.hold_ms {
+                if now.saturating_sub(requested) >= pending_ms {
                     self.set_ended(id, Ended::Expired);
                     return Ok((ended(base("ended"), Ended::Expired), None));
                 }
@@ -749,6 +765,7 @@ impl Connector {
                 label: request.label.clone(),
                 end_ms: None,
                 requested_ms,
+                pending_ms: self.pending_ms(persistent),
                 // The first answer is a refusal: the provider's policy said no, not the person.
                 ended: matches!(status, GrantStatus::Ended { .. }).then_some(Ended::Denied),
                 seen_directives: HashSet::new(),

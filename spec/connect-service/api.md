@@ -57,6 +57,11 @@ its `ConnectionInfo` and no `expiresAt` unless the grant names an end. `readGran
 none. Its token is renewed by the service with the client's key, with a `renewed` event. A renewal the VTA refuses only for
 now fails that call with `subject-unavailable` and the connection stays `granted`; one refused for good ends the connection,
 and that call and every later one say how (`expired`, or `revoked`). One they did not keep is an ordinary temporary grant.
+The VTA issues nothing on the approval alone: it waits for that choice until `electBy`, the request's hold plus the VTA's
+election window (5 minutes by default, 1 to 60), and then issues the grant temporary. So such a request can stay `pending`
+after it is approved, for up to 10 minutes by default; call `waitForGrant` again. The service keeps it pending for its hold
+plus `--election-window-seconds` (3600, the longest a VTA allows), so the VTA's answer ends it. A wallet with no election
+screen cannot elect: its approval becomes a temporary grant at `electBy`.
 
 **Events.** `onEvent` is a cursor, not a callback. With no `after`, it starts a subscription: `{"events": [], "cursor": n}`.
 With `after: n` it answers the events after `n` (waiting up to `waitSeconds` for one) and the cursor to ask from next. An

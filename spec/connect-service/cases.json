@@ -1227,6 +1227,198 @@
      }
     }
    ]
+  },
+  {
+   "id": "a-grant-to-keep-approved-and-not-elected-is-issued-temporary-at-electby",
+   "steps": [
+    {
+     "call": "requestAccessPersistent",
+     "as": "c1",
+     "with": {
+      "target": {
+       "vta": "$vta"
+      },
+      "label": "A grant to keep",
+      "categories": [
+       "travel_preferences"
+      ],
+      "purposes": [
+       "https://purposes.example/travel-booking"
+      ],
+      "actions": [
+       "read"
+      ]
+     },
+     "expect": {
+      "ok": {
+       "state": "pending"
+      }
+     }
+    },
+    {
+     "provider": "decide",
+     "on": "c1",
+     "decision": "approve"
+    },
+    {
+     "provider": "advance",
+     "seconds": 400
+    },
+    {
+     "provider": "pause",
+     "seconds": 1.5
+    },
+    {
+     "call": "connections",
+     "expect": {
+      "ok": {
+       "connections": [
+        {
+         "state": "pending"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "provider": "advance",
+     "seconds": 200
+    },
+    {
+     "provider": "pause",
+     "seconds": 1.5
+    },
+    {
+     "call": "waitForGrant",
+     "on": "c1",
+     "with": {
+      "timeoutSeconds": 5
+     },
+     "expect": {
+      "ok": {
+       "state": "granted"
+      }
+     }
+    },
+    {
+     "call": "confirm",
+     "on": "c1"
+    },
+    {
+     "provider": "advance",
+     "seconds": 14400
+    },
+    {
+     "call": "connections",
+     "expect": {
+      "ok": {
+       "connections": [
+        {
+         "state": "ended",
+         "endedReason": "expired"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-grant-to-keep-elected-after-400-seconds-is-kept",
+   "steps": [
+    {
+     "call": "requestAccessPersistent",
+     "as": "c1",
+     "with": {
+      "target": {
+       "vta": "$vta"
+      },
+      "label": "A grant to keep",
+      "categories": [
+       "travel_preferences"
+      ],
+      "purposes": [
+       "https://purposes.example/travel-booking"
+      ],
+      "actions": [
+       "read"
+      ]
+     },
+     "expect": {
+      "ok": {
+       "state": "pending"
+      }
+     }
+    },
+    {
+     "provider": "decide",
+     "on": "c1",
+     "decision": "approve"
+    },
+    {
+     "provider": "advance",
+     "seconds": 400
+    },
+    {
+     "provider": "pause",
+     "seconds": 1.5
+    },
+    {
+     "call": "connections",
+     "expect": {
+      "ok": {
+       "connections": [
+        {
+         "state": "pending"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "provider": "decide",
+     "on": "c1",
+     "decision": "elect"
+    },
+    {
+     "provider": "pause",
+     "seconds": 1.5
+    },
+    {
+     "call": "waitForGrant",
+     "on": "c1",
+     "with": {
+      "timeoutSeconds": 5
+     },
+     "expect": {
+      "ok": {
+       "state": "granted",
+       "persistent": true
+      }
+     }
+    },
+    {
+     "call": "confirm",
+     "on": "c1"
+    },
+    {
+     "provider": "advance",
+     "seconds": 14400
+    },
+    {
+     "call": "connections",
+     "expect": {
+      "ok": {
+       "connections": [
+        {
+         "state": "granted",
+         "persistent": true
+        }
+       ]
+      }
+     }
+    }
+   ]
   }
  ]
 }
