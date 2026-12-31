@@ -849,3 +849,17 @@ compute it), and a granted or ended connection has no use for it. The design not
 interface, needs the same change in the VTI repository. Fallback: a `matchNumber` operation beside the interface.
 
 **S4-2 still holds.** A wrong number reads `declined` against a real VTA, so `denied` is not reported for it.
+
+# Assumptions, the released wheel (step 12's fallback)
+
+- **S12-3 (where it is released).** A GitHub release of this repository, from a `python-connect-v<version>` tag on a commit
+  of `main` (`.github/workflows/python-wheels.yml`), with a build provenance attestation and `SHA256SUMS`; marked as a
+  pre-release. Not PyPI: no name is reserved there. Reason: the least a person needs to install without Rust, and nothing
+  that cannot be withdrawn. **Fallback:** publish the same wheels to PyPI with trusted publishing.
+- **S12-4 (first version).** `0.1.0`, the `version` in `examples/python-connect/pyproject.toml`; the tag must name it.
+  **Fallback:** any version, changed there and in the README's `V=`.
+- **S12-5 (architectures).** Linux x86_64 and aarch64, `manylinux_2_28`, each built on a GitHub runner of its own
+  architecture. Reason: where servers run; the service does not build on Windows and macOS has not been tried.
+  **Fallback:** add a macOS job once someone can run it there.
+- **Not run:** the workflow on GitHub (its build and smoke-test steps were run by hand, arm64 by cross-compiling and
+  emulation), and the attestation and release steps.

@@ -9,6 +9,7 @@ The application keeps one thing: the connection id, in `connection.json`. It is 
 """
 
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -16,7 +17,9 @@ from pathlib import Path
 from vta_connect import ConnectClient, ConnectError
 
 PURPOSE = "https://purposes.example/travel-booking"
-CATEGORY = "travel_preferences"
+# What to ask to read. A VTA answers only with entries filed under it (Tessero Keyring files a person's notes under
+# `general_preferences`), so set the variable to see what your VTA actually holds.
+CATEGORY = os.environ.get("VTA_EXAMPLE_CATEGORY", "travel_preferences")
 STATE = Path("connection.json")
 # Errors that pass (spec/errors.md): the request is still open. Every other one is final.
 PASSING = ("subject-unavailable", "rate-limited", "unreachable")

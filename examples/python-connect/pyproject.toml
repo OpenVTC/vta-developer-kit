@@ -1,13 +1,14 @@
 # A binary wheel of the connect service and its Python client, so that `pip install` gives a Python developer both
-# without a Rust toolchain. It is built locally (`build-wheel.sh`) and is not published: the classifier below makes
-# PyPI refuse an upload, and no name there is reserved.
+# without a Rust toolchain. `build-wheel.sh` builds it; .github/workflows/python-wheels.yml builds it for release on a
+# `python-connect-v<version>` tag (the version below) and attaches it to a GitHub release. It is not published to PyPI:
+# the classifier below makes PyPI refuse an upload, and no name there is reserved.
 [build-system]
 requires = ["maturin>=1.17,<2"]
 build-backend = "maturin"
 
 [project]
 name = "vta-kit-connect"
-version = "0.0.0"
+version = "0.1.0"
 description = "The vta-developer-kit connect service and its Python client (not published)."
 requires-python = ">=3.9"
 license = "Apache-2.0"

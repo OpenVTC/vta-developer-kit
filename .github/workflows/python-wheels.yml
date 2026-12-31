@@ -1,0 +1,104 @@
+name: Python wheels
+
+# Builds the vta-kit-connect wheel (examples/python-connect) for Linux x86_64 and arm64, each on a runner of its own
+# architecture, and checks that it installs and starts where there is no Rust. A release is published only from a
+# `python-connect-v<version>` tag (pushed, or chosen in a manual run). A manual run from a branch only builds: the wheels
+# are kept as workflow artifacts. Never on a pull request, and nothing goes to PyPI.
+on:
+  push:
+    tags: ["python-connect-v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: python-wheels-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # Runs cargo build scripts from the dependency tree, so it holds no permission to write anything and no secret.
+  build:
+    name: wheel (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    env:
+      # As in ci.yml's connect-service job: more jobs than this have got the hosted runner killed on the VTI crates.
+      CARGO_BUILD_JOBS: "2"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # A tag that does not name the project's version fails here, not after the build.
+      - name: Check the tag against the version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: node scripts/release-wheels.mjs check-tag "$GITHUB_REF_NAME"
+      - name: Rust toolchain
+        run: rustup toolchain install # the version and components in rust-toolchain.toml
+      - name: System libraries
+        run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev pkg-config
+      - name: Free runner disk
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+      - name: uv
+        run: |
+          python3 -m venv "$RUNNER_TEMP/uv"
+          "$RUNNER_TEMP/uv/bin/pip" install -q uv==0.12.22
+          echo "$RUNNER_TEMP/uv/bin" >> "$GITHUB_PATH"
+      # No build cache: a release is built from the lock file alone, not from what an earlier run left.
+      - name: Build the wheel
+        run: examples/python-connect/build-wheel.sh "$RUNNER_TEMP/dist"
+      # The oldest Python the wheel claims, in an image with no Rust and no libdbus headers.
+      - name: Install and start it
+        run: |
+          docker run --rm -v "$RUNNER_TEMP/dist:/dist:ro" -v "$PWD/examples/python-connect/smoke_wheel.py:/smoke/smoke_wheel.py:ro" \
+            python:3.9-slim sh -c 'pip install --no-cache-dir -q /dist/*.whl && ! command -v cargo && cd /smoke && PYTHONDONTWRITEBYTECODE=1 python3 smoke_wheel.py'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wheel-${{ matrix.arch }}
+          path: ${{ runner.temp }}/dist/*.whl
+          if-no-files-found: error
+          retention-days: 14
+
+  # Runs no third-party build code: it takes the two artifacts, checks them, and publishes.
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/python-connect-v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # create the release
+      id-token: write # sign the provenance attestation
+      attestations: write # store it
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # Only what has been reviewed and merged is released.
+      - name: The tagged commit is on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: wheel-*
+          path: ${{ runner.temp }}/release
+          merge-multiple: true
+      - name: Check the files and write checksums
+        run: node scripts/release-wheels.mjs assemble "$GITHUB_REF_NAME" "$RUNNER_TEMP/release"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/release/*
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP"/release/* --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease \
+            --title "Python connect service ${GITHUB_REF_NAME#python-connect-v}" \
+            --notes "Wheels of the connect service and its Python client for Linux x86_64 and arm64 (glibc 2.28 or newer, Python 3.9 or newer). Pre-release. Install and limitations: https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/examples/python-connect/README.md"
