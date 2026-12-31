@@ -151,8 +151,8 @@ waits within its own `timeoutSeconds` and answers `pending` if that is shorter. 
 with `not-connected` (reason `denied`), and later calls with the latter. `requestAccess` tells the two apart with the same codes
 and leaves no connection behind, but for a `permissionDenied` (S4-2). Reason: a request that can never succeed must not look
 open for good, and the interface has a code for each side, so none is added; `denied` already covers a provider's refusal that is
-not the person's (S4-2). The Rust client has the same rule from its next release (after 0.17). `modules/connect-service` pins an
-earlier one, where any refusal of a held request ends it and reads as `declined`. Fallback: a reason of its own (`refused`).
+not the person's (S4-2). The Rust client has the same rule from VTI #3623, which `modules/connect-service`'s pin includes;
+there the passing refusal reads as `subject-unavailable` and the connection stays `pending`. Fallback: a reason of its own (`refused`).
 
 **S4-3. Legs.** TSP is preferred over DIDComm when the VTA advertises both and the host can open it (as `vta-hcp-client`'s
 `choose_leg`); a mediator is a DID (anything else is not routable). The two wires are tested against the fake VTA with the real
@@ -595,8 +595,9 @@ the interface's `EndedReason` has no "renewal refused"; the Rust `EndReason::Ren
 `expired` (`renewalLapsed`, `grantExpired`) and `revoked` are the two meanings the visitor needs. The event is `revoked` or `expired`.
 Only a refusal that says the grant is gone ends the handle: `grantRevoked`, `grantExpired`, `renewalLapsed`, `invalidToken`, or
 `permissionDenied` not marked `retryable` (renew 0.1, "Errors": the id names no grant of this client). The Rust client
-(`vta-hcp-client`) has the same rule and the same waits from its next release (after 0.17); there the call fails with
-`HcpError::PutOff`. Up to 0.17 it ends the handle on any refusal. The check of a restored temporary grant follows the same rule. Fallback: add `renewal-refused` to `EndedReason`.
+(`vta-hcp-client`) has the same rule and the same waits from VTI #3623, which the kit's pin now includes
+(`docs/VTI-DEPENDENCIES.md`); there the call fails with `HcpError::PutOff`. The check of a restored temporary grant follows
+the same rule. Fallback: add `renewal-refused` to `EndedReason`.
 
 **A14-3. A renewal that cannot be sent or whose reply does not read leaves the handle as it is.** The call fails `unreachable` (or
 `subject-unavailable` for a next step or a reply with no token) and is retried on the next use. Any other refusal (`unavailable`, one marked `retryable`, a code the kit does not know) keeps the
