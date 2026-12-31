@@ -127,6 +127,26 @@ test("a signer that declares the pq posture must send a proof for each ML-DSA ke
   assert.equal(await check(answer, { ...pq, verificationMethod: [edKey, renewed], authentication: [edKey!.id, renewed.id] }), false, "a proof by a key it does not list");
 });
 
+test("each listed key of a pq signer is read once, up to 32 keys", async () => {
+  const { answer, document, check } = await answered();
+  const [edKey, pqKey] = document.verificationMethod as { id: string }[];
+  const pq = (...ids: string[]): DidDocument => ({ ...document, cryptoPosture: "pq", authentication: [edKey!.id, pqKey!.id, ...ids] });
+  const others = (n: number) => Array.from({ length: n }, (_, i) => `#other-${i}`);
+  const start = performance.now();
+  assert.ok(await check(answer, pq(...Array<string>(20_000).fill(pqKey!.id))));
+  assert.ok(performance.now() - start < 2_000);
+  assert.ok(await check(answer, pq(...others(30))));
+  assert.equal(await check(answer, pq(...others(31))), false);
+});
+
+test("a pq signer whose ML-DSA key is in a JWK is refused", async () => {
+  const { answer, document, check } = await answered();
+  const [edKey, pqKey] = document.verificationMethod as Record<string, unknown>[];
+  const jwk = { id: pqKey!["id"], type: "JsonWebKey", controller: document.id, publicKeyJwk: { kty: "AKP" } };
+  const alone = { ...answer, proof: answer.proof[0] } as Doc;
+  assert.equal(await check(alone, { ...document, cryptoPosture: "pq", verificationMethod: [edKey, jwk] }), false);
+});
+
 for (const size of [44, 65]) {
   test(`the W3C example of mldsa${size}-jcs-2024 verifies`, () => {
     const path = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..", "spec", "vectors", "quantum-resistant", `signed-mldsa${size}-jcs-2024.json`);
