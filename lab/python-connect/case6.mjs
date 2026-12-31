@@ -40,9 +40,13 @@ const asMe = `${process.getuid()}:${process.getgid()}`;
 /** A Python program of the application, in the service's network namespace (the service is loopback only). */
 function python(script, args) {
   return new Promise((done) => {
-    const p = spawn("docker", ["run", "--rm", "--network", "container:kitlab-connect", "-v", `${KIT}/examples/python-connect:/ex:ro`,
+    // With the wheel installed in the image, mount only the example, so `vta_connect` is the installed one.
+    const client = process.env.INSTALLED_CLIENT
+      ? ["-v", `${KIT}/examples/python-connect/example.py:/ex/example.py:ro`]
+      : ["-v", `${KIT}/examples/python-connect:/ex:ro`, "-e", "PYTHONPATH=/ex"];
+    const p = spawn("docker", ["run", "--rm", "--network", "container:kitlab-connect", ...client,
       "-v", `${HERE}:/lab:ro`, "-v", `${RUN}/app:/app`, "-w", "/app", "-e", "VTA_CONNECT_URL=http://127.0.0.1:7878",
-      "-e", "VTA_CONNECT_SECRET", "-e", "PYTHONPATH=/ex", "-e", "PYTHONDONTWRITEBYTECODE=1", PYTHON_IMAGE,
+      "-e", "VTA_CONNECT_SECRET", "-e", "PYTHONDONTWRITEBYTECODE=1", PYTHON_IMAGE,
       "timeout", "150", "python3", script, ...args], { env });
     let out = "";
     p.stdout.on("data", (d) => (out += d));
@@ -162,7 +166,7 @@ const row = {
   id: `6-${LEG}`,
   title: `the connect service and the Python example against the real VTA, over ${LEG === "tsp" ? "TSP" : "DIDComm"}`,
   status: failed.length || !steps.length ? "fail" : "pass",
-  detail: steps.map((x) => `${x.name}: ${x.ok ? "pass" : "FAIL " + x.what}`).join("; "),
+  detail: steps.map((x) => `${x.name}: ${x.ok ? "pass" : "FAIL " + x.what}`).join("; ") + (process.env.BINARY_ID ? ` [${process.env.BINARY_ID}]` : ""),
   seconds: Math.round((Date.now() - started) / 100) / 10,
 };
 const out = process.env.OUT;

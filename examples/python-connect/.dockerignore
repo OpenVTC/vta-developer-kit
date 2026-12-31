@@ -1,0 +1,4 @@
+# The build context of compose/Dockerfile. It copies only the wheel and the example; keep the secret out all the same.
+compose/secret
+tests
+**/__pycache__
