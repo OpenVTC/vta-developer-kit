@@ -116,6 +116,14 @@ class ConnectClient:
         return self.call("requestAccess", {"target": {"vta": vta}, "label": label, "categories": list(categories),
                                            "purposes": list(purposes), "actions": list(actions)})
 
+    def request_access_persistent(self, vta: str, label: str, categories: Iterable[str], purposes: Iterable[str],
+                                  actions: Iterable[str] = ("read",)) -> dict:
+        """Ask for a connection to keep. The person decides separately whether to keep it: the granted connection says
+        `persistent: true` if they did, and is otherwise an ordinary temporary one."""
+        return self.call("requestAccessPersistent", {"target": {"vta": vta}, "label": label,
+                                                     "categories": list(categories), "purposes": list(purposes),
+                                                     "actions": list(actions)})
+
     def wait_for_grant(self, connection: str, timeout_seconds: int = 30) -> dict:
         """Wait for the person's decision. Still `pending` when they have not decided: call again."""
         return self.call("waitForGrant", {"connection": connection, "timeoutSeconds": timeout_seconds},

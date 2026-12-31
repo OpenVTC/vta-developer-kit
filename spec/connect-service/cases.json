@@ -201,7 +201,7 @@
        "service": "vta-kit-connect",
        "proofStopsAt": "service",
        "application": "Test site",
-       "persistentGrants": false
+       "persistentGrants": true
       }
      }
     },
