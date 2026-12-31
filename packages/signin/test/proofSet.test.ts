@@ -112,7 +112,14 @@ test("each listed key of a pq signer is read once, up to 64 keys", async () => {
   assert.equal(await pq(...Array<string>(20_000).fill(ML)).verify(doc), ALICE);
   assert.ok(performance.now() - start < 2_000);
   assert.equal(await pq(...others(62)).verify(doc), ALICE);
-  await assert.rejects(pq(...others(63)).verify(doc));
+  await assert.rejects(pq(...others(63)).verify(doc), /more than 64 keys/);
+  const long = (n: number, characters: number) => {
+    const more = others(n).map((id) => ({ id, type: "Multikey", controller: ALICE, publicKeyMultibase: "u".padEnd(characters, "A") }));
+    return crypto({ ...DOCUMENT, cryptoPosture: "pq", verificationMethod: [...DOCUMENT.verificationMethod, ...more], authentication: [...KEYS, ...others(n)] });
+  };
+  assert.equal(await long(7, 201).verify(doc), ALICE);
+  await assert.rejects(long(8, 201).verify(doc), /more than 8 keys of over 200 characters/);
+  assert.equal(await long(62, 199).verify(doc), ALICE);
 });
 
 test("a pq signer whose ML-DSA key is in a JWK is refused", async () => {

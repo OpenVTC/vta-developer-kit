@@ -137,6 +137,13 @@ test("each listed key of a pq signer is read once, up to 64 keys", async () => {
   assert.ok(performance.now() - start < 2_000);
   assert.ok(await check(answer, pq(...others(62))));
   assert.equal(await check(answer, pq(...others(63))), false);
+  const long = (n: number, characters: number): DidDocument => {
+    const more = others(n).map((id) => ({ id, type: "Multikey", controller: document.id, publicKeyMultibase: "u".padEnd(characters, "A") }));
+    return { ...pq(...others(n)), verificationMethod: [edKey!, pqKey!, ...more] };
+  };
+  assert.ok(await check(answer, long(7, 201)));
+  assert.equal(await check(answer, long(8, 201)), false, "a ninth long key");
+  assert.ok(await check(answer, long(62, 199)));
 });
 
 test("a pq signer whose ML-DSA key is in a JWK is refused", async () => {
