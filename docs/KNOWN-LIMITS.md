@@ -86,7 +86,8 @@ to level 2, now fixed in the lab). If you write your own client, choose the key 
   (the installed binary's sha256 starts `9d6cc49cb297ef73`). Not built or run: arm64, macOS, Windows.
 - Grants to keep (`requestAccessPersistent`): lab case 6 runs the election, a restart that renews the token with the
   client's key, and a revocation, against a real VTA. **Not** run against a real VTA: the renewal of a token at its
-  24-hour end, a refused renewal, and a kept grant with an end of its own (fake VTA only).
+  24-hour end, a refused renewal, a kept grant with an end of its own, and an approval left unelected until `electBy`,
+  when the VTA issues it temporary (fake VTA only).
 - Run against a fake VTA only: the Python client's contract cases.
 - Sign-in from Python is `examples/python-oidc`, through `vti-oidc-provider` (`lab/python-oidc`). The provider signs
   ES256 or EdDSA and never RS256, so a library that accepts only RS256 cannot use it. It has no end-session endpoint, and
