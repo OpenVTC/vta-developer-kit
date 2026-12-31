@@ -58,6 +58,9 @@ pub struct ServiceConfig {
     pub state_dir: PathBuf,
     /// How long a request may wait undecided before it reads as expired.
     pub hold_seconds: u64,
+    /// How much longer than that a request for a grant to keep may stay pending: the VTA holds an approved one until
+    /// its election window closes. A VTA's window is 1 to 60 minutes; the default, the longest, lets its answer end it.
+    pub election_window_seconds: u64,
 }
 
 impl std::fmt::Debug for ServiceConfig {
@@ -68,6 +71,7 @@ impl std::fmt::Debug for ServiceConfig {
             .field("secret", &"<redacted>")
             .field("state_dir", &self.state_dir)
             .field("hold_seconds", &self.hold_seconds)
+            .field("election_window_seconds", &self.election_window_seconds)
             .finish()
     }
 }
@@ -86,6 +90,7 @@ impl ServiceConfig {
             secret: secret.into(),
             state_dir: state_dir.into(),
             hold_seconds: 300,
+            election_window_seconds: 3600,
         }
     }
 

@@ -70,6 +70,9 @@ async fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     if let Some(h) = arg(args, "--hold-seconds") {
         config.hold_seconds = h.parse()?;
     }
+    if let Some(w) = arg(args, "--election-window-seconds") {
+        config.election_window_seconds = w.parse()?;
+    }
     config.validate()?;
     let records = Connector::records(state_dir.clone(), seal_key(&state_dir)?);
 
@@ -84,7 +87,13 @@ async fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(not(feature = "fake-vta"))]
     let clock: Arc<dyn vta_kit_connect_service::clock::Clock> = Arc::new(SystemClock);
 
-    let connector = Connector::new(config.app_name.clone(), config.hold_seconds, clock, records);
+    let connector = Connector::new(
+        config.app_name.clone(),
+        config.hold_seconds,
+        config.election_window_seconds,
+        clock,
+        records,
+    );
     #[cfg(feature = "fake-vta")]
     let connector = match wires {
         Some(w) => connector.with_wires(w),

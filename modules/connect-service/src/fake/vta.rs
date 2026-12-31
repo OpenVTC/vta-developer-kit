@@ -20,6 +20,11 @@ const NEUTRAL: &str = "The request is not authorized.";
 const ERROR_TYPE: &str = "https://trusttasks.org/spec/trust-task-error/0.1";
 const NEXT_STEP_TYPE: &str = "https://trusttasks.org/spec/trust-task-next-step/0.1";
 
+/// How long a request waits for the person's decision (the VTA's default).
+const HOLD_MS: u64 = 300_000;
+/// How long after that an election is still accepted (the VTA's default).
+const ELECTION_WINDOW_MS: u64 = 300_000;
+
 /// How long an access token lasts here (a temporary grant ends with it).
 const TOKEN_MS: u64 = 4 * 3600 * 1000;
 
@@ -74,10 +79,20 @@ struct Hold {
     state: HoldState,
     payload: Value,
     grant: Option<usize>,
-    /// The person chose to keep it (`approve-persistent`), for a request that asked.
+    /// The person chose to keep it (`approve-persistent`, or `elect` after `approve`), for a request that asked.
     keep: bool,
     /// The end the person gave the kept grant, in seconds from its issue. None: it has none.
     keep_seconds: Option<u64>,
+}
+
+impl Hold {
+    /// Whether an approved request for a grant to keep still waits for the person to elect it.
+    fn awaits_election(&self, now_ms: u64) -> bool {
+        self.state == HoldState::Approved
+            && !self.keep
+            && self.payload["grantType"] == "persistent"
+            && now_ms.saturating_sub(self.held_ms) < HOLD_MS + ELECTION_WINDOW_MS
+    }
 }
 
 struct Grant {
@@ -197,11 +212,19 @@ impl FakeVta {
     }
 
     /// The person's decision on the `index`th request (in the order they arrived).
+    ///
+    /// A request for a grant to keep that is only approved (`approve`) stays held for the election: `elect` keeps it,
+    /// and at its `electBy` (the hold and the election window after the request) it is issued temporary.
     pub fn decide(&self, index: usize, decision: &str) -> Result<(), String> {
         let now = self.now_ms();
         let mut s = self.lock();
         let (_, hold) = s.holds.get_mut(index).ok_or("no such request")?;
-        if hold.state == HoldState::Pending && now.saturating_sub(hold.held_ms) <= 300_000 {
+        if decision == "elect" {
+            if !hold.awaits_election(now) {
+                return Err("no election is awaited".into());
+            }
+            hold.keep = true;
+        } else if hold.state == HoldState::Pending && now.saturating_sub(hold.held_ms) <= HOLD_MS {
             hold.state = match decision {
                 "approve" => HoldState::Approved,
                 // Approve and keep. A request that did not ask cannot be kept.
@@ -661,8 +684,13 @@ impl FakeVta {
             return self.refuse(doc, "malformedRequest", None);
         }
         // A hold that is not decided in 300 seconds ends as a "no".
-        if s.holds[idx].1.state == HoldState::Pending && now.saturating_sub(s.holds[idx].1.held_ms) > 300_000 {
+        if s.holds[idx].1.state == HoldState::Pending && now.saturating_sub(s.holds[idx].1.held_ms) > HOLD_MS {
             s.holds[idx].1.state = HoldState::Declined;
+        }
+        // Approved and not yet elected: nothing is issued until the election or `electBy`.
+        if s.holds[idx].1.awaits_election(now) {
+            drop(s);
+            return self.next_step(doc);
         }
         match s.holds[idx].1.state {
             HoldState::Pending => {
