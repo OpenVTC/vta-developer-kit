@@ -17,6 +17,7 @@ client_id = "app-1"
 client_secret_sha256 = "…"                       # vti-oidc-provider clients new-secret --client-id app-1
 redirect_uris = ["https://app.example.org/callback"]
 id_token_signed_response_alg = "ES256"           # or "EdDSA" / "Ed25519"; match OIDC_ID_TOKEN_ALG
+# groups = true                                  # send the allow list's groups, which the site then shows
 ```
 
 and put the person's DID on its allow list. Then run the site behind TLS:

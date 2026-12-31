@@ -82,11 +82,13 @@ class ConnectClient:
         elif auth == "wrong":
             req.add_header("Authorization", "Bearer not-the-secret-0123456789-abcdef")
         try:
-            with urllib.request.urlopen(req, timeout=timeout or self._timeout) as resp:
-                status, text = resp.status, resp.read()
-        except urllib.error.HTTPError as e:
-            with e:
-                status, text = e.code, e.read()
+            try:
+                with urllib.request.urlopen(req, timeout=timeout or self._timeout) as resp:
+                    status, text = resp.status, resp.read()
+            except urllib.error.HTTPError as e:
+                # Reading an error's body can fail too, so this is inside the outer `try`.
+                with e:
+                    status, text = e.code, e.read()
         except urllib.error.URLError as e:
             raise ConnectError("unreachable", f"the connect service is not reachable: {e.reason}") from None
         except (OSError, http.client.HTTPException) as e:
