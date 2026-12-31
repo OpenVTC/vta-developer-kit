@@ -4,11 +4,10 @@ import { base58 } from "@scure/base";
 import {
   attachEddsaJcsProof,
   DidKeyDocumentResolver,
-  eddsaJcsHashInput,
   isoSeconds,
-  resolveRelationshipKey,
   type DidDocumentResolver,
 } from "@openvtc/rp-sdk";
+import { verifyProofs, type ProofPurpose } from "./proof.js";
 import type { Json } from "./wire.js";
 
 export interface Crypto {
@@ -37,8 +36,6 @@ export function publicKeyMultibase(seed: Uint8Array): string {
   return `z${base58.encode(new Uint8Array([0xed, 0x01, ...ed25519.getPublicKey(seed)]))}`;
 }
 
-type ProofPurpose = "authentication" | "assertionMethod";
-
 /** Signs with the service's key and verifies carried proofs through a DID resolver. */
 export class RealCrypto implements Crypto {
   readonly #opts: RealCryptoOptions;
@@ -64,28 +61,10 @@ export class RealCrypto implements Crypto {
     return this.#sign(response, "authentication");
   }
 
-  async #verify(doc: Json, purpose: ProofPurpose): Promise<string> {
-    const issuer = doc.issuer;
-    if (typeof issuer !== "string") throw new Error("no issuer");
-    const proofs = Array.isArray(doc.proof) ? doc.proof : [doc.proof];
-    if (proofs.length !== 1 || typeof proofs[0] !== "object" || proofs[0] === null) throw new Error("one proof required");
-    const proof = proofs[0] as Json;
-    if (proof.type !== "DataIntegrityProof" || proof.cryptosuite !== "eddsa-jcs-2022") throw new Error("unsupported proof");
-    if (proof.proofPurpose !== purpose) throw new Error("wrong proof purpose");
-    const vm = proof.verificationMethod;
-    if (typeof vm !== "string" || !vm.startsWith(`${issuer}#`)) throw new Error("verification method is not the issuer's");
-    const value = proof.proofValue;
-    if (typeof value !== "string" || !value.startsWith("z")) throw new Error("proofValue must be base58btc");
-    const sig = base58.decode(value.slice(1));
-    const key = await resolveRelationshipKey(this.#resolver, issuer, vm, purpose);
-    const input = eddsaJcsHashInput(doc, proof);
-    if (sig.length !== 64 || !ed25519.verify(sig, input, key, { zip215: false })) throw new Error("signature does not verify");
-    return issuer;
-  }
   verifyAuthentication(received: Json): Promise<string> {
-    return this.#verify(received, "authentication");
+    return verifyProofs(received, "authentication", this.#resolver);
   }
   verifyAssertion(received: Json, _typeUri: string): Promise<string> {
-    return this.#verify(received, "assertionMethod");
+    return verifyProofs(received, "assertionMethod", this.#resolver);
   }
 }
