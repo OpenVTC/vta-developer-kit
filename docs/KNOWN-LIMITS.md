@@ -64,6 +64,14 @@ to level 2, now fixed in the lab). If you write your own client, choose the key 
 - Lab cases 2c-v02 (`fetch-request` 0.2), 2b (known-VTA scan), 5b (token renewal at the horizon) and 7 (Rust end to end)
   against the lab stack.
 
+## The match number
+
+- A pending connection carries `matchNumber` and the application must show it; Tessero Keyring asks for it.
+- A wrong number typed in the wallet ends the request and reads as `declined`, not `denied`: a VTI VTA does not send why
+  it refused.
+- Grants to keep (`requestAccessPersistent`) are not approvable in Keyring's memory-access screen, which approves
+  temporary grants only (read in its source, not run here).
+
 ## Python
 
 - There is no native Python HCP client. Python uses the connect service (`modules/connect-service`), where proof stops at
