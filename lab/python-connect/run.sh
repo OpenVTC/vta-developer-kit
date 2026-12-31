@@ -33,7 +33,10 @@ trap '"$LAB/stack.sh" down >/dev/null 2>&1; docker rm -f kitlab-connect >/dev/nu
 # The VTA advertises what its setup file enables, and a client takes TSP first: for DIDComm, leave TSP off.
 sed 's/^tsp     = true"$/tsp     = false"/' "$STARTER/vta-entrypoint.sh" > "$LAB_DIR/vta-entrypoint-didcomm.sh"
 cmp -s "$STARTER/vta-entrypoint.sh" "$LAB_DIR/vta-entrypoint-didcomm.sh" && { echo "the starter's VTA entrypoint changed" >&2; exit 2; }
-echo "images: $VTA_IMAGE $MEDIATOR_IMAGE; binary: $("$VTA_KIT_BIN" --version 2>/dev/null || echo unversioned)"
+# What was run, recorded in each result row: the binary has no version of its own.
+VTI_REV="$(sed -n 's/^vta-hcp-client .*rev = "\([0-9a-f]*\)".*/\1/p' "$LAB/../modules/connect-service/Cargo.toml")"
+export BINARY_ID="${VTA_KIT_WHEEL:+wheel install; }binary sha256 $(sha256sum "$VTA_KIT_BIN" | cut -c1-64); VTI pin of this checkout ${VTI_REV:0:9}"
+echo "images: $VTA_IMAGE $MEDIATOR_IMAGE; $BINARY_ID"
 
 # A leg's row says "fail" until its driver writes what happened, so a leg that stops early is never missing or stale.
 placeholder() {

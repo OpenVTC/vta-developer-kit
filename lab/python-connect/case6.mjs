@@ -166,7 +166,7 @@ const row = {
   id: `6-${LEG}`,
   title: `the connect service and the Python example against the real VTA, over ${LEG === "tsp" ? "TSP" : "DIDComm"}`,
   status: failed.length || !steps.length ? "fail" : "pass",
-  detail: steps.map((x) => `${x.name}: ${x.ok ? "pass" : "FAIL " + x.what}`).join("; "),
+  detail: steps.map((x) => `${x.name}: ${x.ok ? "pass" : "FAIL " + x.what}`).join("; ") + (process.env.BINARY_ID ? ` [${process.env.BINARY_ID}]` : ""),
   seconds: Math.round((Date.now() - started) / 100) / 10,
 };
 const out = process.env.OUT;

@@ -1,5 +1,7 @@
 # Lab case 6: the connect service and the Python example
 
+On Linux the build needs the libdbus headers (`libdbus-1-dev pkg-config`).
+
 ```sh
 (cd modules/connect-service && cargo build --locked)          # the real build: no fake-vta feature
 npm ci && npm run build
