@@ -67,11 +67,17 @@ to level 2, now fixed in the lab). If you write your own client, choose the key 
 ## The match number
 
 - A pending connection carries `matchNumber` and the application must show it; Tessero Keyring asks for it.
+  Run on 2026-12-31 (UTC) with Keyring (build 589822828) on an Android emulator, against a lab VTA and a lab DIDComm
+  mediator: the printed number approves the request and a wrong one refuses it. Approvals used the device PIN, not a
+  fingerprint.
+- When linking Keyring to a VTA with HCP, set the Management Client to the identifier in Keyring's access-list entry
+  after it connects, not the owner code it showed first: Keyring changes identifier on connect, and until the setting
+  follows, `requestAccess` fails with `subject-unavailable`.
 - A wrong number typed in the wallet ends the request and reads as `declined`, not `denied`: a VTI VTA does not send why
   it refused.
 - Grants to keep (`requestAccessPersistent`): Keyring's memory-access screen can approve one (the VTA sends it as
   `temporary`, with `persistenceOffered` and `electBy`) but has no way to elect to keep it, so it becomes a temporary
-  grant once `electBy` passes (10 minutes after the request by default). Read in source, not run.
+  grant once `electBy` passes (10 minutes after the request by default). Run with Keyring on the emulator, as above.
 
 ## Python
 
@@ -86,8 +92,8 @@ to level 2, now fixed in the lab). If you write your own client, choose the key 
   (last at commit `1dc23bf`; `lab/RESULTS.md` has the binaries' sha256). Not built or run: arm64, macOS, Windows.
 - Grants to keep (`requestAccessPersistent`): lab case 6 runs the election, a restart that renews the token with the
   client's key, and a revocation, against a real VTA. **Not** run against a real VTA: the renewal of a token at its
-  24-hour end, a refused renewal, a kept grant with an end of its own, and an approval left unelected until `electBy`,
-  when the VTA issues it temporary (fake VTA only).
+  24-hour end, a refused renewal, and a kept grant with an end of its own (fake VTA only). An approval left unelected
+  until `electBy`, which the VTA issues temporary, was run with Keyring on the emulator.
 - Run against a fake VTA only: the Python client's contract cases.
 - Sign-in from Python is `examples/python-oidc`, through `vti-oidc-provider` (`lab/python-oidc`). The provider signs
   ES256 or EdDSA and never RS256, so a library that accepts only RS256 cannot use it. It has no end-session endpoint, and
