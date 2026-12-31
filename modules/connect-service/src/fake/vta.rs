@@ -76,6 +76,8 @@ struct Hold {
     grant: Option<usize>,
     /// The person chose to keep it (`approve-persistent`), for a request that asked.
     keep: bool,
+    /// The end the person gave the kept grant, in seconds from its issue. None: it has none.
+    keep_seconds: Option<u64>,
 }
 
 struct Grant {
@@ -90,15 +92,17 @@ struct Grant {
     expires_ms: u64,
     status: &'static str,
     directives: Vec<(String, String)>,
-    /// Kept: no end of its own, its token renewed with `hcp/grants/renew`.
+    /// Kept: its token renewed with `hcp/grants/renew`.
     persistent: bool,
+    /// A kept grant's own end, when the person gave it one.
+    ends_ms: Option<u64>,
 }
 
 impl Grant {
-    /// The end a disclosure is capped by: the grant's, or for a kept grant none.
+    /// The end a disclosure is capped by: the grant's, or for a kept grant with none, a token's life.
     fn use_end(&self, now_ms: u64) -> u64 {
         if self.persistent {
-            now_ms + TOKEN_MS
+            self.ends_ms.unwrap_or(now_ms + TOKEN_MS)
         } else {
             self.expires_ms
         }
@@ -187,7 +191,7 @@ impl FakeVta {
         self.lock().reachable
     }
 
-    /// The next request under a grant is refused with HCP's `code`, once.
+    /// The next request under a grant, a renewal among them, is refused with HCP's `code`, once.
     pub fn fail_next(&self, code: &str) {
         self.lock().fail = Some(code.to_owned());
     }
@@ -210,6 +214,17 @@ impl FakeVta {
                 _ => return Err("an unknown decision".into()),
             };
         }
+        Ok(())
+    }
+
+    /// Give the grant the person keeps for the `index`th request an end, `seconds` after its issue. Before the decision.
+    pub fn keep_for(&self, index: usize, seconds: u64) -> Result<(), String> {
+        self.lock()
+            .holds
+            .get_mut(index)
+            .ok_or("no such request")?
+            .1
+            .keep_seconds = Some(seconds);
         Ok(())
     }
 
@@ -353,13 +368,13 @@ impl FakeVta {
         if typ == REQUEST {
             return Some(self.request(doc));
         }
-        // A renewal presents no token: the client's key, which signs the request, is what is checked.
-        if typ == RENEW {
-            return Some(self.renew(doc));
-        }
         let fail = self.lock().fail.take();
         if let Some(code) = fail {
             return Some(self.refuse(doc, &code, None));
+        }
+        // A renewal presents no token: the client's key, which signs the request, is what is checked.
+        if typ == RENEW {
+            return Some(self.renew(doc));
         }
         let token = doc
             .pointer("/payload/accessToken")
@@ -597,7 +612,7 @@ impl FakeVta {
         });
         if g.persistent {
             object["grantType"] = json!("persistent");
-            object["expiresAt"] = Value::Null;
+            object["expiresAt"] = g.ends_ms.map_or(Value::Null, |end| json!(format_rfc3339(end / 1000)));
         }
         object
     }
@@ -621,6 +636,7 @@ impl FakeVta {
                         payload: doc["payload"].clone(),
                         grant: None,
                         keep: false,
+                        keep_seconds: None,
                     },
                 ));
                 drop(s);
@@ -669,6 +685,11 @@ impl FakeVta {
                 let token = new_token();
                 let expires = now + TOKEN_MS;
                 let persistent = s.holds[idx].1.keep;
+                let ends_ms = s.holds[idx]
+                    .1
+                    .keep_seconds
+                    .filter(|_| persistent)
+                    .map(|k| now + k * 1000);
                 let grant = Grant {
                     id: format!("urn:uuid:{}", uuid::Uuid::new_v4()),
                     client: s.holds[idx].1.issuer.clone(),
@@ -687,6 +708,7 @@ impl FakeVta {
                     status: "active",
                     directives: Vec::new(),
                     persistent,
+                    ends_ms,
                 };
                 let object = self.grant_object(&grant);
                 s.tokens.push(token.clone());

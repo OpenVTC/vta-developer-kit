@@ -5,6 +5,7 @@ import io
 import json
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -138,6 +139,69 @@ class Example(unittest.TestCase):
             self.client.query(conn["id"], example.PURPOSE)
         self.assertEqual(ended.exception.code, "revoked")
 
+    def refused_for_now_at_the_restart(self):
+        """A kept grant whose renewal at the restart was refused `unavailable`, once the library will ask again."""
+        conn = self.keep()
+        self.rig.stop()
+        self.rig.control("failNext", {"code": "subject-unavailable"})
+        self.rig.start()                                  # the check of the kept grant is refused
+        self.client = self.rig.client
+        listed = self.client.connections()[0]
+        self.assertEqual((listed["id"], listed["state"], listed["persistent"]), (conn["id"], "granted", True))
+        self.assertEqual(len(self.rig.tokens()), 1)       # nothing was renewed
+        time.sleep(1.5)                                   # the library's first wait is 1 s
+        return conn
+
+    def test_a_renewal_refused_for_now_keeps_the_grant_also_across_a_restart(self):
+        conn = self.refused_for_now_at_the_restart()
+        self.rig.control("failNext", {"code": "subject-unavailable"})
+        with self.assertRaises(ConnectError) as refused:
+            self.client.query(conn["id"], example.PURPOSE)
+        self.assertEqual(refused.exception.code, "subject-unavailable")
+        self.assertEqual(self.client.connections()[0]["state"], "granted")
+        self.rig.restart()                                # the record outlived two refusals
+        self.client = self.rig.client
+        self.assertTrue(self.client.query(conn["id"], example.PURPOSE)["entries"])
+        self.assertEqual(self.client.connections()[0]["state"], "granted")
+        self.assertEqual(self.rig.state()["requests"], 1)
+
+    def test_a_refused_renewal_that_is_final_says_the_grant_expired_on_that_very_call(self):
+        for code in ("renewalLapsed", "grantExpired", "permissionDenied"):
+            with self.subTest(code):
+                self.rig.close()
+                self.rig = Rig()
+                self.client = self.rig.client
+                conn = self.refused_for_now_at_the_restart()
+                self.rig.control("failNext", {"code": code})
+                for _ in range(2):                        # the call that learns it, and every later one
+                    with self.assertRaises(ConnectError) as ended:
+                        self.client.query(conn["id"], example.PURPOSE)
+                    self.assertEqual(ended.exception.code, "expired")
+                self.assertEqual(self.client.connections()[0]["endedReason"], "expired")
+
+    def test_a_renewal_is_told_as_an_event(self):
+        conn = self.keep()
+        self.rig.restart()
+        self.client = self.rig.client
+        self.assertTrue(self.client.query(conn["id"], example.PURPOSE)["entries"])
+        events, _ = self.client.events(0)
+        self.assertIn(("renewed", conn["id"]), [(e["type"], e["connection"]) for e in events])
+
+    def test_a_kept_grant_with_an_end_of_its_own_ends_then(self):
+        conn = self.client.request_access_persistent(self.rig.vta_did, "Trip planner", [example.CATEGORY],
+                                                     [example.PURPOSE], ["read"])
+        self.rig.control("decide", {"index": 0, "decision": "approve-persistent", "expiresInSeconds": 48 * 3600})
+        conn = self.client.wait_for_grant(conn["id"], 10)
+        self.assertTrue(conn["persistent"])
+        self.assertIn("expiresAt", conn)
+        self.assertEqual(self.client.read_grant(conn["id"])["expiresAt"], conn["expiresAt"])
+        self.rig.control("advance", {"seconds": 25 * 3600})           # past a temporary grant's limit
+        self.assertEqual(self.client.connections()[0]["state"], "granted")
+        self.rig.control("advance", {"seconds": 24 * 3600})
+        with self.assertRaises(ConnectError) as ended:
+            self.client.query(conn["id"], example.PURPOSE)
+        self.assertEqual(ended.exception.code, "expired")
+
     def test_a_grant_the_person_does_not_keep_is_temporary(self):
         conn = self.keep("approve")
         self.assertNotIn("persistent", conn)
@@ -163,9 +227,13 @@ class Example(unittest.TestCase):
             self.assertEqual(e.exception.code, "unauthorized")
 
     def test_the_client_refuses_a_url_that_is_not_loopback(self):
-        for url in ("http://192.0.2.5:7878", "http://example.com", "https://example.com"):
-            with self.assertRaises(ValueError):
+        for url in ("http://192.0.2.5:7878", "http://example.com", "https://example.com", "https://127.0.0.1:7878",
+                    "http://localhost.example.com", "http://127.0.0.1.example.com", "http://127.example.com",
+                    "http://localhost@example.com", "http://example.com@127.0.0.1", "127.0.0.1:7878"):
+            with self.subTest(url), self.assertRaises(ValueError):
                 ConnectClient(url, "s" * 30)
+        for url in ("http://127.0.0.1:7878", "http://127.1.2.3:7878/", "http://localhost:7878", "http://[::1]:7878"):
+            ConnectClient(url, "s" * 30)
 
     def test_no_token_is_anywhere_the_application_or_a_log_can_see(self):
         conn = self.connect_and_approve()

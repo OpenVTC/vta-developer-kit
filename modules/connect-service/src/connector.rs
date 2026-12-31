@@ -636,13 +636,18 @@ impl Connector {
     }
 
     /// An error from the library under a grant. The VTA's `invalidToken` ends the connection as revoked and is this
-    /// one call's error; later calls say `revoked`.
-    fn under_error(&self, id: &str, e: &LibError) -> HcpError {
+    /// one call's error; later calls say `revoked`. A refusal that ended the grant under this very call (a kept grant
+    /// whose renewal is refused for good) says how it ended, as every later call does, not what the VTA's code was.
+    async fn under_error(&self, id: &str, e: &LibError) -> HcpError {
         let err = lib_to_kit(e);
         if err.code == ErrorCode::InvalidToken {
             self.set_ended(id, Ended::Revoked);
+            return err;
         }
-        err
+        match self.describe(id).await {
+            Ok(view) if view["state"] == json!("ended") => self.ended_error(&view),
+            _ => err,
+        }
     }
 
     /// The directives an answer carried that this connection has not been told of, each also an event.
@@ -800,7 +805,10 @@ impl Connector {
         let category = body.get("category").and_then(Value::as_str);
         let mut args = QueryArgs::new(category.unwrap_or("all context"), purpose);
         args.categories = category.map(|c| vec![c.to_owned()]);
-        let answer = client.query(id, args).await.map_err(|e| self.under_error(id, &e))?;
+        let answer = match client.query(id, args).await {
+            Ok(v) => v,
+            Err(e) => return Err(self.under_error(id, &e).await),
+        };
         let entries = answer
             .payload
             .get("entries")
@@ -820,10 +828,13 @@ impl Connector {
         let id = need(body, "connection")?;
         let (client, _) = self.usable(id, false).await?;
         let (entry_ref, purpose) = (need(body, "ref")?, need(body, "purpose")?);
-        let answer = client
+        let answer = match client
             .get_entry(id, json!({ "ref": entry_ref, "purpose": purpose }))
             .await
-            .map_err(|e| self.under_error(id, &e))?;
+        {
+            Ok(v) => v,
+            Err(e) => return Err(self.under_error(id, &e).await),
+        };
         let entry = to_entry(answer.payload.get("entry").ok_or_else(unavailable)?)?;
         let directives = self.new_directives(id, &answer.payload);
         Ok(json!({ "entry": entry, "directives": directives, "displayOnly": !self.confirmed(id).await }))
@@ -848,10 +859,10 @@ impl Connector {
             "record": { "provenance": { "source": format!("application:{}", self.app_name) } },
             "purpose": purpose,
         });
-        let answer = client
-            .create_entry(id, request, key)
-            .await
-            .map_err(|e| self.under_error(id, &e))?;
+        let answer = match client.create_entry(id, request, key).await {
+            Ok(v) => v,
+            Err(e) => return Err(self.under_error(id, &e).await),
+        };
         to_entry(answer.payload.get("entry").ok_or_else(unavailable)?)
     }
 
@@ -863,7 +874,7 @@ impl Connector {
             .get("expectedVersion")
             .and_then(Value::as_u64)
             .ok_or_else(malformed)?;
-        let answer = client
+        let answer = match client
             .revise_entry(
                 id,
                 json!({
@@ -875,7 +886,10 @@ impl Connector {
                 }),
             )
             .await
-            .map_err(|e| self.under_error(id, &e))?;
+        {
+            Ok(v) => v,
+            Err(e) => return Err(self.under_error(id, &e).await),
+        };
         to_entry(answer.payload.get("entry").ok_or_else(unavailable)?)
     }
 
@@ -883,13 +897,15 @@ impl Connector {
         let id = need(body, "connection")?;
         let (client, _) = self.usable(id, true).await?;
         let (entry_ref, purpose) = (need(body, "ref")?, need(body, "purpose")?);
-        client
+        if let Err(e) = client
             .withdraw_entry(
                 id,
                 json!({ "ref": entry_ref, "reason": "Withdrawn by the application.", "purpose": purpose }),
             )
             .await
-            .map_err(|e| self.under_error(id, &e))?;
+        {
+            return Err(self.under_error(id, &e).await);
+        }
         Ok(json!({}))
     }
 
@@ -911,7 +927,7 @@ impl Connector {
         if host.is_empty() {
             return Err(malformed());
         }
-        client
+        if let Err(e) = client
             .report_share(
                 id,
                 json!({
@@ -922,14 +938,19 @@ impl Connector {
                 }),
             )
             .await
-            .map_err(|e| self.under_error(id, &e))?;
+        {
+            return Err(self.under_error(id, &e).await);
+        }
         Ok(json!({}))
     }
 
     async fn read_grant(&self, body: &Value) -> Result<Value, HcpError> {
         let id = need(body, "connection")?;
         let (client, info) = self.usable(id, false).await?;
-        let answer = client.read_grant(id).await.map_err(|e| self.under_error(id, &e))?;
+        let answer = match client.read_grant(id).await {
+            Ok(v) => v,
+            Err(e) => return Err(self.under_error(id, &e).await),
+        };
         let grant = answer
             .payload
             .get("grant")
@@ -967,9 +988,10 @@ impl Connector {
         match client.relinquish(id).await {
             Ok(_) => self.set_ended(id, Ended::Relinquished),
             Err(e) => {
-                let err = self.under_error(id, &e);
-                // The grant had ended already; that one is not a failure to give it up.
-                if err.code != ErrorCode::InvalidToken {
+                let err = self.under_error(id, &e).await;
+                // The grant had ended already, or ended under this call: that is not a failure to give it up.
+                let ended = self.describe(id).await.is_ok_and(|v| v["state"] == json!("ended"));
+                if !ended && err.code != ErrorCode::InvalidToken {
                     return Err(err);
                 }
             }
