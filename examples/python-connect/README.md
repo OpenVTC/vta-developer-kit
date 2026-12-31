@@ -13,7 +13,11 @@ Approve the request in your wallet.
 If it asks for a number, type: 4821
 ```
 
-A wrong number ends the request; through a VTI VTA it reads as `declined`. Ask again for a new request and number.
+Show it only in the session that started the request (the page or terminal the person is using): never by email, push or
+chat, and never one visitor's number to another.
+
+A wrong number ends the request; through a VTI VTA it reads as `declined`. It also counts toward Keyring's lockout, which
+stops it approving for a while. Ask again for a new request and number.
 
 ## Without Rust: the wheel
 

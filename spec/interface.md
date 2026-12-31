@@ -61,7 +61,11 @@ Some wallets (Tessero Keyring) ask the person to type a four-digit number before
 
 - **The application MUST show it to the person while the connection is pending**, before or while it waits, for example
   "If your wallet asks for a number, type 4821". Without it the person cannot approve in such a wallet. A wrong number
-  usually ends the request: the wallet gives one try.
+  usually ends the request: the wallet gives one try. In Tessero Keyring a wrong number also counts toward its lockout,
+  which stops it approving for a while.
+- **The application MUST show it only in the session that started the request**, the page, app or terminal the person is
+  using when they ask. It MUST NOT send it by email, push notification or chat, and MUST NOT show one visitor the number
+  of another's request: a person who is handed a number for a request they did not start can approve it.
 - It is computed by the client, not sent by the VTA: the first 4 bytes of
   `SHA-256(UTF-8(threadId) || 0x00 || UTF-8(clientVid))` as an unsigned big-endian integer, modulo 10000, in 4 digits
   with leading zeros. `threadId` is the grant request's thread and `clientVid` the client identity that issued it; the

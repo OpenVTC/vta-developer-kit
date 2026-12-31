@@ -69,8 +69,9 @@ to level 2, now fixed in the lab). If you write your own client, choose the key 
 - A pending connection carries `matchNumber` and the application must show it; Tessero Keyring asks for it.
 - A wrong number typed in the wallet ends the request and reads as `declined`, not `denied`: a VTI VTA does not send why
   it refused.
-- Grants to keep (`requestAccessPersistent`) are not approvable in Keyring's memory-access screen, which approves
-  temporary grants only (read in its source, not run here).
+- Grants to keep (`requestAccessPersistent`): Keyring's memory-access screen can approve one (the VTA sends it as
+  `temporary`, with `persistenceOffered` and `electBy`) but has no way to elect to keep it, so it becomes a temporary
+  grant once `electBy` passes (10 minutes after the request by default). Read in source, not run.
 
 ## Python
 

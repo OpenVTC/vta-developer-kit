@@ -49,7 +49,8 @@ The body is the interface's input with the connection named in `connection` (the
 **The match number.** A pending `ConnectionInfo` (from `requestAccess`, `requestAccessPersistent`, `waitForGrant` and
 `connections`) carries `matchNumber`, four digits the service computes from the request's thread and its client identity.
 The application shows it to the person: some wallets ask for it before approving (`spec/interface.md`, "The match
-number").
+number"). Show it only in the session that started the request: never by email, push or chat, and never one visitor's
+number to another. A wrong number ends the request and also counts toward Tessero Keyring's lockout.
 
 The rules of `spec/interface.md` hold as written: a new connection is unconfirmed, and until `confirm` reads are display
 only and writes fail `not-connected` (reason `unconfirmed`) with nothing sent to the VTA; errors carry one fixed message;
