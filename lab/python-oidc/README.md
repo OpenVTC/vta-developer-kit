@@ -8,6 +8,9 @@ Chrome or Chromium through sign-in and the refusals. It tears everything down at
 STARTER=<openvti-starter checkout> lab/python-oidc/run.sh
 ```
 
+`EXAMPLE=typescript` runs the same checks against [`examples/typescript/oidc.mjs`](../../examples/typescript/oidc.mjs),
+in a Node container with `openid-client` and no kit package.
+
 It needs docker, Node 22 or newer, npm, git, a Chrome or Chromium (`CHROME=`), network access for `pip` and `npm`, and
 the ports 8100, 8200, 18443 and 19443 free. Screenshots and logs go to `LAB_DIR` (default `/tmp/kit-pyoidc-<date>`).
 

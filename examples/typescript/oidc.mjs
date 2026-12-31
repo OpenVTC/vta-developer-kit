@@ -19,7 +19,10 @@ const alg = process.env.OIDC_ID_TOKEN_ALG ?? "ES256";
 
 let config;
 const provider = async () =>
-  (config ??= await oidc.discovery(issuer, clientId, { id_token_signed_response_alg: alg }, oidc.ClientSecretBasic(secret)));
+  (config ??= await oidc.discovery(issuer, clientId, { id_token_signed_response_alg: alg }, oidc.ClientSecretBasic(secret), {
+    // Without this, openid-client takes the ID token from the token endpoint on TLS alone, its signature unchecked.
+    execute: [oidc.enableNonRepudiationChecks],
+  }));
 
 // In memory: one process, gone on restart. A real application uses its framework's session store.
 const sessions = new Map();
@@ -76,7 +79,7 @@ createServer(async (req, res) => {
       const pending = session.pending;
       if (!pending) throw new Error("no sign-in was started in this browser");
       sessions.delete(id);
-      // Checks `state` and `iss`, sends the PKCE verifier, and verifies the ID token and its `nonce`.
+      // Checks `state` and `iss`, sends the PKCE verifier, and verifies the ID token's signature, claims and `nonce`.
       const tokens = await oidc.authorizationCodeGrant(await provider(), url, {
         pkceCodeVerifier: pending.verifier, expectedState: pending.state, expectedNonce: pending.nonce, idTokenExpected: true,
       });

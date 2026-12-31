@@ -116,8 +116,19 @@ OIDC_ISSUER=https://signin.example.org OIDC_CLIENT_ID=app-1 OIDC_CLIENT_SECRET=â
 OIDC_REDIRECT_URI=https://app.example.org/callback node oidc.mjs
 ```
 
-Open your site, press **Sign in with your VTA** and approve on your phone. With no provider yet, openvti-starter runs one
-locally with its own demo site and your terminal as the phone: `npm run start:oidc`, then `npm run demo:browser`.
+Open your site, press **Sign in with your VTA** and approve on your phone.
+
+**With no provider or phone:** the kit's lab runs `oidc.mjs` against a real provider and VTA in Docker, with a scripted
+wallet and a headless Chrome, and takes screenshots. It needs Linux, Docker with Compose, Node 22 or newer with npm, `git`,
+Chrome or Chromium (`CHROME=<path>` if it is not found), ports 8100, 8200, 18443 and 19443 free, and a clone of the kit and
+of [openvti-starter](https://github.com/bmiller59/openvti-starter):
+
+```sh
+STARTER=$PWD/openvti-starter EXAMPLE=typescript vta-developer-kit/lab/python-oidc/run.sh
+```
+
+It ends with a count of passed checks and the folder of screenshots. (openvti-starter's own `npm run start:oidc` shows
+the same sign-in with its demo site, not this program.)
 
 - **The provider never signs RS256.** A library that accepts only RS256 cannot use it. `OIDC_ID_TOKEN_ALG` must match the
   client's registration (ES256 by default).

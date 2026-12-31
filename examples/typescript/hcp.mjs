@@ -54,7 +54,7 @@ try {
   client.confirm(connection.id);
   console.log("confirmed.");
 } catch (e) {
-  console.error(e.code ? `${e.code}: ${e.message}` : e);
+  console.error(e.code ? `${e.code}: ${e.message}` : e.message);
   process.exitCode = 1;
 }
 process.exit();
