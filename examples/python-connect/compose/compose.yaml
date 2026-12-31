@@ -1,34 +1,44 @@
-# The connect service beside an application in another container. The service listens on loopback only, so it joins
-# the application's network namespace (`network_mode: "service:app"`): 127.0.0.1 is then the same in both, and nothing
-# else on any network can reach it. Publish the application's ports on `app`.
+# The connect service beside an application in another container. The service listens on loopback only, so both join one
+# network namespace, owned by `net`, a container that does nothing else: 127.0.0.1 is then the same in all of them, and
+# nothing on any other network can reach the service. Publish the application's ports on `net`.
 #
 #   examples/python-connect/build-wheel.sh
 #   cd examples/python-connect/compose
 #   mkdir -m 700 secret && head -c 32 /dev/urandom | base64 > secret/connect && chmod 444 secret/connect
 #   docker compose up -d --build
-#   docker compose exec app python3 example.py connect <vta-did>
+#   docker compose exec app python3 /app/example.py connect <vta-did>
 #
-# After a change, run `docker compose up -d` with no service name (or name both: `up -d app connect`). Naming only
-# `app` recreates it and leaves `connect` in the old network namespace, where the application cannot reach it.
+# `app` and `connect` can each be restarted or recreated alone. If `net` is recreated, run `docker compose up -d` with no
+# service name, so that both join the new namespace.
 #
 # The secret is readable by the containers' user (uid 10001); the 0700 directory keeps other users of the host out.
 services:
-  app:
-    build: {context: .., dockerfile: compose/Dockerfile}
+  net:
     image: vta-kit-connect-example
+    build: {context: .., dockerfile: compose/Dockerfile}
+    command: ["sleep", "infinity"]
+    init: true                       # so that `sleep` stops on request
+    restart: unless-stopped
+    # ports: ["127.0.0.1:8000:8000"]   # your application's ports
+
+  app:
+    image: vta-kit-connect-example
+    network_mode: "service:net"
+    depends_on: [net]
     command: ["sleep", "infinity"]   # your application's command here
+    init: true
+    working_dir: /var/lib/app        # the example keeps its connection id here
     environment:
       VTA_CONNECT_URL: http://127.0.0.1:7878
       VTA_CONNECT_SECRET_FILE: /run/secrets/connect
     secrets: [connect]
+    volumes: ["app-state:/var/lib/app"]
+    restart: unless-stopped
 
   connect:
     image: vta-kit-connect-example
-    network_mode: "service:app"
-    depends_on:
-      app:
-        condition: service_started
-        restart: true                # `docker compose restart app` restarts the service with it
+    network_mode: "service:net"
+    depends_on: [net]
     command: ["vta-kit-connect", "--app-name", "Trip planner", "--state-dir", "/var/lib/connect",
               "--secret-file", "/run/secrets/connect"]
     secrets: [connect]
@@ -41,3 +51,4 @@ secrets:
 
 volumes:
   connect-state:
+  app-state:

@@ -87,6 +87,7 @@ async function decide(decision, running) {
   }
   const r = await wallet.task(TT("task-consent/decision/0.2"), { challenge: c.challenge, payloadDigest: c.payloadDigest, decision }, "assertionMethod");
   if (r?.payload?.code) throw new Error(`decision refused: ${r.payload.code}`);
+  return m.body ?? m;
 }
 const revokeAll = async () => {
   const list = await wallet.task(TT("hcp/grants/list/0.1"), {});
@@ -164,6 +165,24 @@ try {
   await wait(3000);
   r = await example("show");
   step("revoke while the service is down", whileDown === 1 && r.code === 1 && r.out.includes("revoked"), `revoked ${whileDown}; ${r.out}`);
+
+  // A grant to keep: approved, then elected by the wallet (hcp/grants/elect). The service keeps no token for it, so what
+  // it reads after a restart came through a renewal with the client's key.
+  const keep = (...a) => python("/lab/keep.py", a);
+  run = keep("ask", s.vtaDid);
+  const consent = await decide("approve", run); // also checks the number shown for a grant to keep
+  const elected = await wallet.task(TT("hcp/grants/elect/0.1"), { requestThreadId: consent.parentThreadId, grantType: "persistent", modality: "graphical" });
+  if (elected?.payload?.code) throw new Error(`election refused: ${elected.payload.code}`);
+  r = await run;
+  step("keep: approve and elect", r.code === 0 && r.out.includes('"persistent": true') && r.out.includes('"expiresAt": null'), r.out.slice(0, 300));
+  docker("restart", "kitlab-connect");
+  await serviceUp(4);
+  r = await keep("check");
+  step("keep: renewed after a restart", r.code === 0 && r.out.includes('"persistent": true') && r.out.includes('"renewed": true') && r.out.includes("Prefers aisle seats"), r.out.slice(0, 300));
+  const kept = await revokeAll();
+  await wait(5000);
+  r = await keep("check");
+  step("keep: revoke", kept === 1 && r.code === 1 && r.out.includes("revoked"), `revoked ${kept}; ${r.out}`);
 } catch (e) {
   if (!steps.some((x) => !x.ok)) {
     steps.push({ name: "stopped", ok: false, what: String(e?.message ?? e).slice(0, 600) });
@@ -182,7 +201,7 @@ const row = {
   id: `6-${LEG}`,
   title: `the connect service and the Python example against the real VTA, over ${LEG === "tsp" ? "TSP" : "DIDComm"}`,
   status: failed.length || !steps.length ? "fail" : "pass",
-  detail: steps.map((x) => `${x.name}: ${x.ok ? "pass" : "FAIL " + x.what}`).join("; "),
+  detail: steps.map((x) => `${x.name}: ${x.ok ? "pass" : "FAIL " + x.what}`).join("; ") + (process.env.BINARY_ID ? ` [${process.env.BINARY_ID}]` : ""),
   seconds: Math.round((Date.now() - started) / 100) / 10,
 };
 const out = process.env.OUT;

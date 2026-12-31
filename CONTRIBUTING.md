@@ -48,7 +48,7 @@ defer what code could settle.
   for clippy and the tests, then `python3 -m unittest discover -s tests` in `examples/python-connect`. CI runs all of these
   with `--locked`, so commit a changed lock file.
 - `examples/python-oidc`: `pip install -r requirements.txt`, then `python3 -m unittest discover -s tests`.
-- `.github/workflows/advisories.yml` checks the lock files for known vulnerabilities (`cargo deny`, `npm audit`): weekly, and
+- `.github/workflows/advisories.yml` checks the lock files for known vulnerabilities (`cargo deny`, `npm audit`, `pip-audit`): weekly, and
   on a pull request that changes dependencies. An ignore goes in `deny.toml` with its reason.
 - `packages/signin/web/` is a copy of `crates/vta-kit-signin/web/`: change the crate's file, copy it, and `npm test` in the package
   fails until they match. Sign-in flow cases go once in `spec/signin/cases.json` (a Node test fails if a Rust flow test has no case).

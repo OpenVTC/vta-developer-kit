@@ -172,9 +172,9 @@ dependencies = [
 
 [[package]]
 name = "affinidi-did-resolver-cache-sdk"
-version = "0.11.7"
+version = "0.11.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7c3bf8b5d84606b19f90961f97cca4b475f0eadcb3732d0803a56328804ae743"
+checksum = "f474b214a3daf9e640fee4d00aca7d9c44d10191573b4de3623608698b3b7322"
 dependencies = [
  "affinidi-did-common",
  "affinidi-did-resolver-traits",
@@ -207,9 +207,9 @@ dependencies = [
 
 [[package]]
 name = "affinidi-did-resolver-traits"
-version = "0.3.0"
+version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a65731992b1b16c7371ee33f82dc45b7abdf66403ac2c6f37f847deb96050ee5"
+checksum = "9aaab9a77d03a1d67cf5bfc389d9f7849d3751c5de3101c41a43919e479bdec2"
 dependencies = [
  "affinidi-did-common",
  "thiserror",
@@ -233,9 +233,9 @@ dependencies = [
 
 [[package]]
 name = "affinidi-did-webs"
-version = "0.17.0"
+version = "0.17.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "becc2c8dc17ecfc444be094860cf9d9ccdc9c63a2ad6be59a0828f200bfd92d7"
+checksum = "24c743028e9bc0b554dc53c057f417ba81d5a6ed471e5282cc60b56348e86d6c"
 dependencies = [
  "affinidi-cesr",
  "affinidi-crypto",
@@ -4664,8 +4664,8 @@ checksum = "5c3082ca00d5a5ef149bb8b555a72ae84c9c59f7250f013ac822ac2e49b19c64"
 
 [[package]]
 name = "vta-hcp-client"
-version = "0.17.0"
-source = "git+https://github.com/OpenVTC/verifiable-trust-infrastructure?rev=0f56ced49af907a19ac5e35b9dbd401a045d267d#0f56ced49af907a19ac5e35b9dbd401a045d267d"
+version = "0.18.0"
+source = "git+https://github.com/OpenVTC/verifiable-trust-infrastructure?rev=ffca43e06f47a39f32f93de7fe4df023c1592711#ffca43e06f47a39f32f93de7fe4df023c1592711"
 dependencies = [
  "affinidi-did-resolver-cache-sdk",
  "affinidi-time",
@@ -4716,8 +4716,8 @@ dependencies = [
 
 [[package]]
 name = "vta-sdk"
-version = "0.122.0"
-source = "git+https://github.com/OpenVTC/verifiable-trust-infrastructure?rev=0f56ced49af907a19ac5e35b9dbd401a045d267d#0f56ced49af907a19ac5e35b9dbd401a045d267d"
+version = "0.123.0"
+source = "git+https://github.com/OpenVTC/verifiable-trust-infrastructure?rev=ffca43e06f47a39f32f93de7fe4df023c1592711#ffca43e06f47a39f32f93de7fe4df023c1592711"
 dependencies = [
  "aes-gcm",
  "affinidi-crypto",
@@ -4765,7 +4765,7 @@ dependencies = [
 [[package]]
 name = "vta-signing"
 version = "0.5.1"
-source = "git+https://github.com/OpenVTC/verifiable-trust-infrastructure?rev=0f56ced49af907a19ac5e35b9dbd401a045d267d#0f56ced49af907a19ac5e35b9dbd401a045d267d"
+source = "git+https://github.com/OpenVTC/verifiable-trust-infrastructure?rev=ffca43e06f47a39f32f93de7fe4df023c1592711#ffca43e06f47a39f32f93de7fe4df023c1592711"
 dependencies = [
  "base64",
  "ed25519-dalek",
@@ -4781,7 +4781,7 @@ dependencies = [
 [[package]]
 name = "vti-specs"
 version = "0.39.0"
-source = "git+https://github.com/OpenVTC/verifiable-trust-infrastructure?rev=0f56ced49af907a19ac5e35b9dbd401a045d267d#0f56ced49af907a19ac5e35b9dbd401a045d267d"
+source = "git+https://github.com/OpenVTC/verifiable-trust-infrastructure?rev=ffca43e06f47a39f32f93de7fe4df023c1592711#ffca43e06f47a39f32f93de7fe4df023c1592711"
 dependencies = [
  "trust-tasks-rs",
  "vti-specs-core",
@@ -4795,7 +4795,7 @@ dependencies = [
 [[package]]
 name = "vti-specs-core"
 version = "0.20.0"
-source = "git+https://github.com/OpenVTC/verifiable-trust-infrastructure?rev=0f56ced49af907a19ac5e35b9dbd401a045d267d#0f56ced49af907a19ac5e35b9dbd401a045d267d"
+source = "git+https://github.com/OpenVTC/verifiable-trust-infrastructure?rev=ffca43e06f47a39f32f93de7fe4df023c1592711#ffca43e06f47a39f32f93de7fe4df023c1592711"
 dependencies = [
  "trust-tasks-build",
  "trust-tasks-rs",
@@ -4804,7 +4804,7 @@ dependencies = [
 [[package]]
 name = "vti-specs-hcp"
 version = "0.8.1"
-source = "git+https://github.com/OpenVTC/verifiable-trust-infrastructure?rev=0f56ced49af907a19ac5e35b9dbd401a045d267d#0f56ced49af907a19ac5e35b9dbd401a045d267d"
+source = "git+https://github.com/OpenVTC/verifiable-trust-infrastructure?rev=ffca43e06f47a39f32f93de7fe4df023c1592711#ffca43e06f47a39f32f93de7fe4df023c1592711"
 dependencies = [
  "trust-tasks-build",
  "trust-tasks-rs",
@@ -4813,7 +4813,7 @@ dependencies = [
 [[package]]
 name = "vti-specs-rooms"
 version = "0.17.1"
-source = "git+https://github.com/OpenVTC/verifiable-trust-infrastructure?rev=0f56ced49af907a19ac5e35b9dbd401a045d267d#0f56ced49af907a19ac5e35b9dbd401a045d267d"
+source = "git+https://github.com/OpenVTC/verifiable-trust-infrastructure?rev=ffca43e06f47a39f32f93de7fe4df023c1592711#ffca43e06f47a39f32f93de7fe4df023c1592711"
 dependencies = [
  "trust-tasks-build",
  "trust-tasks-rs",
@@ -4821,8 +4821,8 @@ dependencies = [
 
 [[package]]
 name = "vti-specs-vta"
-version = "0.28.2"
-source = "git+https://github.com/OpenVTC/verifiable-trust-infrastructure?rev=0f56ced49af907a19ac5e35b9dbd401a045d267d#0f56ced49af907a19ac5e35b9dbd401a045d267d"
+version = "0.28.3"
+source = "git+https://github.com/OpenVTC/verifiable-trust-infrastructure?rev=ffca43e06f47a39f32f93de7fe4df023c1592711#ffca43e06f47a39f32f93de7fe4df023c1592711"
 dependencies = [
  "trust-tasks-build",
  "trust-tasks-rs",
@@ -4831,7 +4831,7 @@ dependencies = [
 [[package]]
 name = "vti-specs-vtc"
 version = "0.19.1"
-source = "git+https://github.com/OpenVTC/verifiable-trust-infrastructure?rev=0f56ced49af907a19ac5e35b9dbd401a045d267d#0f56ced49af907a19ac5e35b9dbd401a045d267d"
+source = "git+https://github.com/OpenVTC/verifiable-trust-infrastructure?rev=ffca43e06f47a39f32f93de7fe4df023c1592711#ffca43e06f47a39f32f93de7fe4df023c1592711"
 dependencies = [
  "trust-tasks-build",
  "trust-tasks-rs",
@@ -4840,7 +4840,7 @@ dependencies = [
 [[package]]
 name = "vti-specs-vtn"
 version = "0.8.0"
-source = "git+https://github.com/OpenVTC/verifiable-trust-infrastructure?rev=0f56ced49af907a19ac5e35b9dbd401a045d267d#0f56ced49af907a19ac5e35b9dbd401a045d267d"
+source = "git+https://github.com/OpenVTC/verifiable-trust-infrastructure?rev=ffca43e06f47a39f32f93de7fe4df023c1592711#ffca43e06f47a39f32f93de7fe4df023c1592711"
 dependencies = [
  "trust-tasks-build",
  "trust-tasks-rs",

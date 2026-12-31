@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import http.client
+import ipaddress
 import json
 import os
 import urllib.error
+import urllib.parse
 import urllib.request
 from typing import Any, Iterable, Optional
 
@@ -39,6 +41,19 @@ def _error_of(status: int, body: Any) -> ConnectError:
                         err.get("retryAfter"), status)
 
 
+def _is_loopback(url: str) -> bool:
+    """Whether `url` is plain HTTP to `localhost` or a loopback address: the host is parsed, not matched as a prefix."""
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme != "http" or parts.username is not None or parts.password is not None:
+        return False
+    if parts.hostname == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(parts.hostname or "").is_loopback
+    except ValueError:
+        return False
+
+
 class ConnectClient:
     """A client of one connect service.
 
@@ -46,8 +61,7 @@ class ConnectClient:
     """
 
     def __init__(self, base_url: str, secret: str, timeout: float = DEFAULT_TIMEOUT):
-        if not base_url.startswith("http://127.") and not base_url.startswith("http://localhost") \
-                and not base_url.startswith("http://[::1]"):
+        if not _is_loopback(base_url):
             # The service serves loopback only; a URL that is not one is a mistake, and the secret would cross a network.
             raise ValueError("the connect service is on loopback: use a http://127.0.0.1:<port> URL")
         self._base = base_url.rstrip("/")
@@ -82,11 +96,13 @@ class ConnectClient:
         elif auth == "wrong":
             req.add_header("Authorization", "Bearer not-the-secret-0123456789-abcdef")
         try:
-            with urllib.request.urlopen(req, timeout=timeout or self._timeout) as resp:
-                status, text = resp.status, resp.read()
-        except urllib.error.HTTPError as e:
-            with e:
-                status, text = e.code, e.read()
+            try:
+                with urllib.request.urlopen(req, timeout=timeout or self._timeout) as resp:
+                    status, text = resp.status, resp.read()
+            except urllib.error.HTTPError as e:
+                # Reading an error's body can fail too, so this is inside the outer `try`.
+                with e:
+                    status, text = e.code, e.read()
         except urllib.error.URLError as e:
             raise ConnectError("unreachable", f"the connect service is not reachable: {e.reason}") from None
         except (OSError, http.client.HTTPException) as e:

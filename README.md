@@ -118,12 +118,12 @@ Apache-2.0 (`LICENSE`). Commits are signed and signed off (DCO).
 | 9 | TypeScript sign-in | built; carries its own `auth/oob` host (the served rp-sdk versions are not available); not run in a browser against a wallet |
 | 10d | TypeScript one scan (open offer) | built; lab: open one scan over DIDComm and TSP passes against a real VTA and mediator; 0.2 requests and the known-VTA variant not run |
 | 12 | Python client | native client blocked on the upstream Python Trust Tasks library; the stdlib client of the connect service is built; the connect service and its example have run against a real VTA in the lab |
-| 13 | Connect service | built; run only against its fake VTA |
+| 13 | Connect service | built, with grants to keep (`requestAccessPersistent`); run against a real VTA and mediator in the lab (case 6, TSP and DIDComm, stand-in wallet) |
 | 14 | Keep a connection (TypeScript) | built; lab: restart on the sealed store, revoke while down, persistent grant pass; renewal at the 24-hour horizon not run |
 | 2, 3, 6, 8, 10a-c, 11 | VTI library, the wallet, the design note | not in this repository |
 
 **Not run, honestly** (full lists in `docs/assumptions.md` and `lab/RESULTS.md`): a real phone (camera, owner check, the
-election screen); the signed `vta-answer` from a real wallet; `fetch-request` 0.2 (the lab image serves 0.1); the known-VTA
+election screen); the signed `vta-answer` from a real wallet; `fetch-request` 0.2 (the lab driver sends 0.1 only; the image serves 0.2, which was not exercised); the known-VTA
 one scan in TypeScript; token renewal at the horizon (no clock hook); the browser half in a real browser against a wallet; the Rust sign-in crate and the connect service against the
 newer VTI branches.
 

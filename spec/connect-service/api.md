@@ -58,9 +58,10 @@ a request outside the grant is `scope-denied` whatever the reason.
 **Grants to keep.** `requestAccess` is temporary only, as in the interface: `grantType: "persistent"` there is
 `not-supported`. `requestAccessPersistent` is one operation beside the interface, as the TypeScript client's
 `requestAccessPersistent`. The person decides separately whether to keep the grant. A kept one has `persistent: true` on
-its `ConnectionInfo`, no `expiresAt` unless the grant names an end (neither has `readGrant`'s result), and its token is
-renewed by the service with the client's key, with a `renewed` event. One they did not keep is an ordinary temporary
-grant.
+its `ConnectionInfo` and no `expiresAt` unless the grant names an end. `readGrant` also omits `expiresAt` for a grant with
+none. Its token is renewed by the service with the client's key, with a `renewed` event. A renewal the VTA refuses only for
+now fails that call with `subject-unavailable` and the connection stays `granted`; one refused for good ends the connection,
+and that call and every later one say how (`expired`, or `revoked`). One they did not keep is an ordinary temporary grant.
 
 **Events.** `onEvent` is a cursor, not a callback. With no `after`, it starts a subscription: `{"events": [], "cursor": n}`.
 With `after: n` it answers the events after `n` (waiting up to `waitSeconds` for one) and the cursor to ask from next. An
