@@ -12,6 +12,7 @@ on:
       - "**/Cargo.lock"
       - "**/package.json"
       - package-lock.json
+      - "**/requirements.txt"
       - deny.toml
       - .github/workflows/advisories.yml
 
@@ -54,3 +55,18 @@ jobs:
           node-version: 22
       - name: Audit package-lock.json
         run: npm audit --package-lock-only --audit-level=high
+
+  python:
+    name: pip-audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The runner's own Python 3; pip-audit resolves the pins, and what they pull in, in a throwaway environment.
+      - name: Audit requirements.txt
+        run: |
+          python3 -m venv "$RUNNER_TEMP/audit"
+          "$RUNNER_TEMP/audit/bin/pip" install pip-audit==2.10.1
+          "$RUNNER_TEMP/audit/bin/pip-audit" -r examples/python-oidc/requirements.txt

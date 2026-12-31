@@ -58,7 +58,7 @@ services:
       - "127.0.0.1:${VTA_PORT:-18100}:8100"
     volumes:
       - vta-data:/var/lib/vta
-      - ${STARTER}/vta-entrypoint.sh:/vta-entrypoint.sh:ro
+      - ${VTA_ENTRYPOINT:-${STARTER}/vta-entrypoint.sh}:/vta-entrypoint.sh:ro
       - ${LAB_DIR}/ca:/lab-ca:ro
     networks: [lab]
 networks:

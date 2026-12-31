@@ -151,8 +151,8 @@ waits within its own `timeoutSeconds` and answers `pending` if that is shorter. 
 with `not-connected` (reason `denied`), and later calls with the latter. `requestAccess` tells the two apart with the same codes
 and leaves no connection behind, but for a `permissionDenied` (S4-2). Reason: a request that can never succeed must not look
 open for good, and the interface has a code for each side, so none is added; `denied` already covers a provider's refusal that is
-not the person's (S4-2). The Rust client has the same rule from its next release (after 0.17). `modules/connect-service` pins an
-earlier one, where any refusal of a held request ends it and reads as `declined`. Fallback: a reason of its own (`refused`).
+not the person's (S4-2). The Rust client has the same rule from VTI #3623, which `modules/connect-service`'s pin includes;
+there the passing refusal reads as `subject-unavailable` and the connection stays `pending`. Fallback: a reason of its own (`refused`).
 
 **S4-3. Legs.** TSP is preferred over DIDComm when the VTA advertises both and the host can open it (as `vta-hcp-client`'s
 `choose_leg`); a mediator is a DID (anything else is not routable). The two wires are tested against the fake VTA with the real
@@ -595,8 +595,9 @@ the interface's `EndedReason` has no "renewal refused"; the Rust `EndReason::Ren
 `expired` (`renewalLapsed`, `grantExpired`) and `revoked` are the two meanings the visitor needs. The event is `revoked` or `expired`.
 Only a refusal that says the grant is gone ends the handle: `grantRevoked`, `grantExpired`, `renewalLapsed`, `invalidToken`, or
 `permissionDenied` not marked `retryable` (renew 0.1, "Errors": the id names no grant of this client). The Rust client
-(`vta-hcp-client`) has the same rule and the same waits from its next release (after 0.17); there the call fails with
-`HcpError::PutOff`. Up to 0.17 it ends the handle on any refusal. The check of a restored temporary grant follows the same rule. Fallback: add `renewal-refused` to `EndedReason`.
+(`vta-hcp-client`) has the same rule and the same waits from VTI #3623, which the kit's pin now includes
+(`docs/VTI-DEPENDENCIES.md`); there the call fails with `HcpError::PutOff`. The check of a restored temporary grant follows
+the same rule. Fallback: add `renewal-refused` to `EndedReason`.
 
 **A14-3. A renewal that cannot be sent or whose reply does not read leaves the handle as it is.** The call fails `unreachable` (or
 `subject-unavailable` for a next step or a reply with no token) and is retried on the next use. Any other refusal (`unavailable`, one marked `retryable`, a code the kit does not know) keeps the
@@ -751,7 +752,9 @@ step 13:** none is named; a language with no native library has no way in withou
 
 ## Not run
 
-No real VTA, mediator or phone: the service was run only against its fake VTA. Not run: a TSP or DIDComm connection by the service
+At step 13 (2026-12-19) no real VTA, mediator or phone: the service was run only against its fake VTA. It has since run
+against a real VTA and mediator over TSP and DIDComm (lab case 6, `lab/python-connect`; still no phone, and
+`docs/KNOWN-LIMITS.md` says what that leaves out). Not run at step 13: a TSP or DIDComm connection by the service
 (the fake VTA is an HTTP wire in place of the library's session), a real VTA's refusal codes and holds, the persistent-grant path
 through the service, the service under load, and the service on another machine than this one. The Python tests were run with the
 Python 3.14.4 on this machine only (the code uses nothing newer than 3.9). Results on 2026-12-19: the service's Rust tests (`cargo test
@@ -807,8 +810,8 @@ connect scan with the wallet's answer reaching the site's did:peer through the m
 
 ## Not run
 
-2b (known VTA, 10a: no TypeScript variant exists; the Rust `offer_by_code` is 10a), 2c-v02 (`fetch-request` 0.2: the image
-serves 0.1 only), 5b (renewal at the horizon: no clock hook), 6 (the connect service and Python: not built, see its row),
+2b (known VTA, 10a: no TypeScript variant exists; the Rust `offer_by_code` is 10a), 2c-v02 (`fetch-request` 0.2: the driver
+sends 0.1 only; the image of this run serves 0.2, which was not exercised), 5b (renewal at the horizon: no clock hook), 6 (the connect service and Python: not built at that step; built and run since, `lab/python-connect`),
 and the signed `vta-answer` (F-L9). Row 7 (Rust `hcp_e2e`) is in RESULTS.md with its real outcome.
 
 ## Phone-only checks left for a person

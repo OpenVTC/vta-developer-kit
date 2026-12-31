@@ -145,6 +145,21 @@ jobs:
         working-directory: examples/python-connect
         run: python3 -m unittest discover -s tests
 
+  # The Python sign-in example, against its own stand-in provider. lab/python-oidc runs it against the real one.
+  python-oidc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test
+        working-directory: examples/python-oidc
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q -r requirements.txt
+          "$RUNNER_TEMP/venv/bin/python" -m unittest discover -s tests
+
   # Every commit of a pull request carries a Signed-off-by trailer (Developer Certificate of Origin).
   dco:
     runs-on: ubuntu-latest
