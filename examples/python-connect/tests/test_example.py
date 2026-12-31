@@ -209,7 +209,7 @@ class Example(unittest.TestCase):
         self.rig.control("decide", {"index": 0, "decision": "approve"})
         self.rig.control("advance", {"seconds": 400})     # past the 300 s hold a temporary request has
         time.sleep(1.5)                                   # the library resubmits no sooner than the VTA's 1 s
-        self.assertEqual(self.client.connections()[0]["state"], "pending")
+        self.assertEqual(self.client.wait_for_grant(conn["id"], 2)["state"], "pending")   # asked, and still held
         return conn
 
     def test_a_grant_the_person_does_not_keep_is_temporary_from_electby(self):
@@ -230,10 +230,13 @@ class Example(unittest.TestCase):
         self.assertNotIn("expiresAt", conn)
 
     def test_a_grant_to_keep_nobody_decides_expires_at_the_hold(self):
-        self.client.request_access_persistent(self.rig.vta_did, "Trip planner", [example.CATEGORY],
-                                              [example.PURPOSE], ["read"])
+        conn = self.client.request_access_persistent(self.rig.vta_did, "Trip planner", [example.CATEGORY],
+                                                     [example.PURPOSE], ["read"])
         self.rig.control("advance", {"seconds": 301})
-        time.sleep(1.5)                                   # the VTA's answer ends it
+        time.sleep(1.5)
+        with self.assertRaises(ConnectError) as gone:
+            self.client.wait_for_grant(conn["id"], 5)     # the VTA's answer ends it
+        self.assertEqual(gone.exception.code, "expired")
         ended = self.client.connections()[0]
         self.assertEqual((ended["state"], ended["endedReason"]), ("ended", "expired"))
 

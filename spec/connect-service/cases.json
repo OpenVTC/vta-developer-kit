@@ -1269,14 +1269,14 @@
      "seconds": 1.5
     },
     {
-     "call": "connections",
+     "call": "waitForGrant",
+     "on": "c1",
+     "with": {
+      "timeoutSeconds": 2
+     },
      "expect": {
       "ok": {
-       "connections": [
-        {
-         "state": "pending"
-        }
-       ]
+       "state": "pending"
       }
      }
     },
@@ -1364,14 +1364,14 @@
      "seconds": 1.5
     },
     {
-     "call": "connections",
+     "call": "waitForGrant",
+     "on": "c1",
+     "with": {
+      "timeoutSeconds": 2
+     },
      "expect": {
       "ok": {
-       "connections": [
-        {
-         "state": "pending"
-        }
-       ]
+       "state": "pending"
       }
      }
     },

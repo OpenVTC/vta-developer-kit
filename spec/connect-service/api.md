@@ -59,7 +59,8 @@ now fails that call with `subject-unavailable` and the connection stays `granted
 and that call and every later one say how (`expired`, or `revoked`). One they did not keep is an ordinary temporary grant.
 The VTA issues nothing on the approval alone: it waits for that choice until `electBy`, the request's hold plus the VTA's
 election window (5 minutes by default, 1 to 60), and then issues the grant temporary. So such a request can stay `pending`
-after it is approved, for up to 10 minutes by default; call `waitForGrant` again. The service keeps it pending for its hold
+after it is approved, for up to 10 minutes by default. Call `waitForGrant` again: it is what asks the VTA about a held
+request (`connections` reports what was last heard). The service keeps it pending for its hold
 plus `--election-window-seconds` (3600, the longest a VTA allows), so the VTA's answer ends it. A wallet with no election
 screen cannot elect: its approval becomes a temporary grant at `electBy`.
 
