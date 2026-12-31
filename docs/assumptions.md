@@ -809,8 +809,8 @@ connect scan with the wallet's answer reaching the site's did:peer through the m
 
 ## Not run
 
-2b (known VTA, 10a: no TypeScript variant exists; the Rust `offer_by_code` is 10a), 2c-v02 (`fetch-request` 0.2: the image
-serves 0.1 only), 5b (renewal at the horizon: no clock hook), 6 (the connect service and Python: not built, see its row),
+2b (known VTA, 10a: no TypeScript variant exists; the Rust `offer_by_code` is 10a), 2c-v02 (`fetch-request` 0.2: the driver
+sends 0.1 only; the image of this run serves 0.2, which was not exercised), 5b (renewal at the horizon: no clock hook), 6 (the connect service and Python: not built at that step; built and run since, `lab/python-connect`),
 and the signed `vta-answer` (F-L9). Row 7 (Rust `hcp_e2e`) is in RESULTS.md with its real outcome.
 
 ## Phone-only checks left for a person
