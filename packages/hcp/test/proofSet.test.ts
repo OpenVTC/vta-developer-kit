@@ -127,7 +127,7 @@ test("a signer that declares the pq posture must send a proof for each ML-DSA ke
   assert.equal(await check(answer, { ...pq, verificationMethod: [edKey, renewed], authentication: [edKey!.id, renewed.id] }), false, "a proof by a key it does not list");
 });
 
-test("each listed key of a pq signer is read once, up to 32 keys", async () => {
+test("each listed key of a pq signer is read once, up to 64 keys", async () => {
   const { answer, document, check } = await answered();
   const [edKey, pqKey] = document.verificationMethod as { id: string }[];
   const pq = (...ids: string[]): DidDocument => ({ ...document, cryptoPosture: "pq", authentication: [edKey!.id, pqKey!.id, ...ids] });
@@ -135,8 +135,8 @@ test("each listed key of a pq signer is read once, up to 32 keys", async () => {
   const start = performance.now();
   assert.ok(await check(answer, pq(...Array<string>(20_000).fill(pqKey!.id))));
   assert.ok(performance.now() - start < 2_000);
-  assert.ok(await check(answer, pq(...others(30))));
-  assert.equal(await check(answer, pq(...others(31))), false);
+  assert.ok(await check(answer, pq(...others(62))));
+  assert.equal(await check(answer, pq(...others(63))), false);
 });
 
 test("a pq signer whose ML-DSA key is in a JWK is refused", async () => {

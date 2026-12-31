@@ -104,15 +104,15 @@ test("a proof of a suite the package does not know refuses the document, whateve
   for (const proof of [[ed, unknown], [unknown, ed], [ed, pq, unknown], unknown]) await assert.rejects(crypto().verify({ ...doc, proof }));
 });
 
-test("each listed key of a pq signer is read once, up to 32 keys", async () => {
+test("each listed key of a pq signer is read once, up to 64 keys", async () => {
   const doc = await signed("authentication");
   const pq = (...ids: string[]) => crypto({ ...DOCUMENT, cryptoPosture: "pq", authentication: [...KEYS, ...ids] });
   const others = (n: number) => Array.from({ length: n }, (_, i) => `#other-${i}`);
   const start = performance.now();
   assert.equal(await pq(...Array<string>(20_000).fill(ML)).verify(doc), ALICE);
   assert.ok(performance.now() - start < 2_000);
-  assert.equal(await pq(...others(30)).verify(doc), ALICE);
-  await assert.rejects(pq(...others(31)).verify(doc));
+  assert.equal(await pq(...others(62)).verify(doc), ALICE);
+  await assert.rejects(pq(...others(63)).verify(doc));
 });
 
 test("a pq signer whose ML-DSA key is in a JWK is refused", async () => {

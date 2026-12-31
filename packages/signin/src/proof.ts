@@ -35,7 +35,7 @@ const MAX_PROOFS = 8;
 const MAX_BYTES = 4_627;
 
 /** Most keys read from one relationship of a DID document. */
-const MAX_LISTED_KEYS = 32;
+const MAX_LISTED_KEYS = 64;
 
 /**
  * Check every proof of `doc`, each made for `purpose` by a key that its issuer's DID document lists for it.

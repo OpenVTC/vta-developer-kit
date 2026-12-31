@@ -38,7 +38,7 @@ const MAX_PROOFS = 8;
 const MAX_MULTIBASE = 6_500;
 
 /** Most keys read from one relationship of a DID document. */
-const MAX_LISTED_KEYS = 32;
+const MAX_LISTED_KEYS = 64;
 
 /** Multibase base58btc (`z`) or base64url without padding (`u`), the two that proofs and keys use. */
 function decodeMultibase(text: string): Uint8Array {
