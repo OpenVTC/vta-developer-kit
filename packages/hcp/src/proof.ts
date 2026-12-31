@@ -59,28 +59,33 @@ function keyOf(method: Record<string, unknown>, suite: Suite): Uint8Array | null
   return null;
 }
 
-/** `verificationMethod` in `document`, when the document lists it for authentication or assertion. */
-function methodIn(document: DidDocument, verificationMethod: string): Record<string, unknown> | null {
+/** The verification method `id` in `document`, when the document lists it under `purpose`. */
+function methodIn(document: DidDocument, id: string, purpose: Purpose): Record<string, unknown> | null {
   const did = document.id;
   if (typeof did !== "string") return null;
-  const abs = (id: string): string => (id.startsWith("#") ? did + id : id);
-  const authorised = new Set<string>();
-  for (const rel of [document.authentication, document.assertionMethod]) {
-    for (const e of rel ?? []) {
-      if (typeof e === "string") authorised.add(abs(e));
-      else if (e && typeof e === "object" && typeof (e as { id?: unknown }).id === "string") authorised.add(abs((e as { id: string }).id));
-    }
-  }
-  if (!authorised.has(verificationMethod)) return null;
-  for (const m of document.verificationMethod ?? []) {
-    if (m && typeof m === "object" && abs(String((m as { id?: unknown }).id)) === verificationMethod) return m as Record<string, unknown>;
-  }
-  for (const rel of [document.authentication, document.assertionMethod]) {
-    for (const e of rel ?? []) {
-      if (e && typeof e === "object" && abs(String((e as { id?: unknown }).id)) === verificationMethod) return e as Record<string, unknown>;
-    }
-  }
-  return null;
+  const isIt = (m: unknown): m is Record<string, unknown> => typeof m === "object" && m !== null && absolute(did, (m as { id?: unknown }).id) === id;
+  const listed = (document[purpose] ?? []).find((e) => isIt(e) || (typeof e === "string" && absolute(did, e) === id));
+  if (typeof listed === "string") return (document.verificationMethod ?? []).find(isIt) ?? null;
+  return isIt(listed) ? listed : null;
+}
+
+const absolute = (did: string, id: unknown): string => (typeof id !== "string" ? "" : id.startsWith("#") ? did + id : id);
+
+/** How far ahead of the kit's clock a proof may be made, as in the published verifier. */
+const CLOCK_SKEW_MS = 60_000;
+
+/** Whether the proof was not made in the future and has not expired. Each time may be absent; one that cannot be read refuses. */
+function isCurrent({ created, expires }: Proof, nowMs: number): boolean {
+  return (created === undefined || instant(created) <= nowMs + CLOCK_SKEW_MS) && (expires === undefined || instant(expires) >= nowMs);
+}
+
+/** The milliseconds of a date and time with an offset (RFC 3339), or NaN, which no comparison accepts. */
+function instant(text: unknown): number {
+  const m = typeof text === "string" ? /^(\d{4}-\d\d-\d\d)T\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)$/.exec(text) : null;
+  // `Date.parse` makes 2 March of 30 February: the day must come back as it was written.
+  const midnight = m ? Date.parse(`${m[1]}T00:00:00Z`) : NaN;
+  if (!m || Number.isNaN(midnight) || !new Date(midnight).toISOString().startsWith(m[1]!)) return NaN;
+  return Date.parse(m[0]);
 }
 
 /**
@@ -88,6 +93,7 @@ function methodIn(document: DidDocument, verificationMethod: string): Record<str
  * the Ed25519 and ML-DSA proofs of a hybrid VTA. Each is made over the document without its `proof`.
  *
  * - Every proof must be valid. One that is not, or whose suite the kit does not know, refuses the document.
+ * - Each is made by a key that the issuer's DID document lists for the proof's purpose, not in the future, and has not expired.
  * - The Ed25519 proof must be there.
  * - An issuer whose DID document declares the `pq` posture must also send a proof for each ML-DSA suite it lists a key for.
  *
@@ -104,13 +110,14 @@ export async function verifyProof(doc: Doc, expectedIssuer: string, resolve: (di
   const suites = new Set(proofs.map((p) => p.cryptosuite));
   const purpose = proofs[0]?.proofPurpose;
   if (!purpose || proofs.some((p) => p.proofPurpose !== purpose) || !suites.has(ED25519)) return false;
+  if (!proofs.every((p) => isCurrent(p, now()))) return false;
   try {
     const document = await resolve(expectedIssuer);
     if (!requiredSuites(document, purpose).every((s) => suites.has(s))) return false;
     const { proof: _p, ...body } = doc;
     const bodyBytes = canonicalBytes(body);
     return proofs.every((proof) => {
-      const method = methodIn(document, proof.verificationMethod);
+      const method = methodIn(document, proof.verificationMethod, purpose);
       return method !== null && signatureVerifies(bodyBytes, proof, method);
     });
   } catch {
@@ -124,10 +131,7 @@ export async function verifyProof(doc: Doc, expectedIssuer: string, resolve: (di
  */
 function requiredSuites(document: DidDocument, purpose: Purpose): string[] {
   if (document.cryptoPosture !== "pq") return [];
-  const methods = (document[purpose] ?? []).map((e) => {
-    const id = typeof e === "string" ? e : String((e as { id?: unknown } | null)?.id);
-    return methodIn(document, id.startsWith("#") ? `${document.id}${id}` : id);
-  });
+  const methods = (document[purpose] ?? []).map((e) => methodIn(document, absolute(document.id ?? "", typeof e === "string" ? e : (e as { id?: unknown } | null)?.id), purpose));
   return [...SUITES].filter(([, suite]) => methods.some((m) => m && keyOf(m, suite))).map(([name]) => name);
 }
 
@@ -142,7 +146,7 @@ export function signatureVerifies(body: Uint8Array, proof: Proof, method: Record
 }
 
 type Purpose = "authentication" | "assertionMethod";
-type Proof = { type: string; cryptosuite: string; verificationMethod: string; proofPurpose: Purpose; proofValue: string };
+type Proof = { type: string; cryptosuite: string; verificationMethod: string; proofPurpose: Purpose; proofValue: string; created?: unknown; expires?: unknown };
 
 /** A proof in a suite the kit knows, by a key of `issuer`, for a purpose a document is signed for, and not a link of a proof chain. */
 function wellFormed(proof: unknown, issuer: string): proof is Proof {

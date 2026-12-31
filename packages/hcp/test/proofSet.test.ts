@@ -5,7 +5,9 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { canonicalBytes } from "@openvtc/trust-tasks-proof";
+import { ed25519 } from "@noble/curves/ed25519.js";
+import { sha256 } from "@noble/hashes/sha2.js";
+import { canonicalBytes, signTrustTask, toMultibase } from "@openvtc/trust-tasks-proof";
 
 import { VirtualClock, type Doc } from "../src/index.js";
 import { signatureVerifies, verifyProof, type DidDocument } from "../src/proof.js";
@@ -85,6 +87,28 @@ test("a proof of a suite the kit does not know refuses the document, whatever st
   const [ed, pq] = answer.proof;
   const unknown = { ...pq, cryptosuite: "new-2030" };
   for (const proof of [[ed, unknown], [unknown, ed], [ed, pq, unknown], unknown]) assert.equal(await check({ ...answer, proof } as Doc), false);
+});
+
+test("the key must be listed for the purpose that the proof states", async () => {
+  const { answer, document, check } = await answered(false);
+  assert.ok(await check(answer));
+  assert.equal(await check(answer, { ...document, authentication: [], assertionMethod: document.authentication! }), false);
+});
+
+test("a proof that was made in the future, or has expired, refuses the document", async () => {
+  const { vta, document } = await answered(false);
+  const NOW = "2026-11-25T10:00:00Z";
+  const accepted = (times: { created?: string; expires?: string }) => {
+    const { proof, ...body } = signTrustTask({ id: "urn:uuid:t", type: "https://trusttasks.org/spec/x/0.1", issuer: vta.did, payload: {} } as Doc, vta.signer) as Doc & { proof: any };
+    const { proofValue: _v, created: _c, ...rest } = proof;
+    const config = { ...rest, ...times };
+    const hash = new Uint8Array([...sha256(canonicalBytes(config)), ...sha256(canonicalBytes(body))]);
+    const doc = { ...body, proof: { ...config, proofValue: toMultibase(ed25519.sign(hash, vta.signingKey)) } } as unknown as Doc;
+    return verifyProof(doc, vta.did, async () => document, () => Date.parse(NOW));
+  };
+  for (const ok of [{}, { created: NOW }, { created: "2026-11-25T11:01:00+01:00" }, { created: "2026-11-25T10:00:00.123Z" }, { created: NOW, expires: NOW }]) assert.ok(await accepted(ok), JSON.stringify(ok));
+  for (const created of ["2026-11-25T10:01:01Z", "2026-02-30T10:00:00Z", "2026-13-01T10:00:00Z", "2026-11-25T10:00:00", "yesterday"]) assert.equal(await accepted({ created }), false, created);
+  for (const expires of ["2026-11-25T09:59:59Z", "2027-02-30T10:00:00Z", "never"]) assert.equal(await accepted({ created: NOW, expires }), false, expires);
 });
 
 test("a signer that declares the pq posture must send a proof for each ML-DSA key it lists", async () => {
