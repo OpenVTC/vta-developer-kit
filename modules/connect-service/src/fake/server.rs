@@ -133,7 +133,9 @@ async fn directive(State(v): Vta, axum::Json(b): axum::Json<Value>) -> Reply {
 }
 
 async fn state(State(v): Vta) -> Reply {
-    ok(json!({ "tokens": v.issued_tokens(), "writes": v.writes(), "requests": v.requests(), "did": v.did }))
+    ok(
+        json!({ "tokens": v.issued_tokens(), "writes": v.writes(), "requests": v.requests(), "held": v.held(), "did": v.did }),
+    )
 }
 
 /// Serve `vta` on `addr` (loopback). Answers the bound address and the task.

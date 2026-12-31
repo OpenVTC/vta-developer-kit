@@ -26,6 +26,7 @@ import {
   type ReportSharingRequest,
   type ReviseEntryRequest,
   type WithdrawEntryRequest,
+  matchNumber,
 } from "@vta-developer-kit/interface";
 
 import { iso, systemClock, type Clock } from "./clock.js";
@@ -573,6 +574,8 @@ export class HcpKitClient implements HcpClient {
       confirmed: s.confirmed,
       label: s.label,
       vta: s.vta,
+      // The person's wallet computes the same from the consent request: the request's thread and this client's DID.
+      ...(s.state === "pending" ? { matchNumber: matchNumber(s.thread, this.identity.did) } : {}),
       ...(s.endedReason ? { endedReason: s.endedReason } : {}),
       ...(s.state === "granted" && s.access ? { access: s.access } : {}),
       ...(s.state === "granted" && s.expiresAt !== undefined ? { expiresAt: s.expiresAt } : {}),

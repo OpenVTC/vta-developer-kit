@@ -293,6 +293,15 @@ impl FakeVta {
         self.lock().holds.len()
     }
 
+    /// The thread and issuer of each request it holds: what a wallet would compute the match number from.
+    pub fn held(&self) -> Vec<(String, String)> {
+        self.lock()
+            .holds
+            .iter()
+            .map(|(thread, hold)| (thread.clone(), hold.issuer.clone()))
+            .collect()
+    }
+
     /// How many writes (create, revise, withdraw, report) reached it.
     pub fn writes(&self) -> usize {
         self.lock().writes
