@@ -70,7 +70,12 @@ class ConnectClient:
 
     @classmethod
     def from_env(cls) -> "ConnectClient":
-        """From `VTA_CONNECT_URL` and `VTA_CONNECT_SECRET`."""
+        """From `VTA_CONNECT_URL` and `VTA_CONNECT_SECRET`, or `VTA_CONNECT_SECRET_FILE` (the file the service
+        reads with `--secret-file`)."""
+        path = os.environ.get("VTA_CONNECT_SECRET_FILE")
+        if path and "VTA_CONNECT_SECRET" not in os.environ:
+            with open(path, encoding="utf-8") as f:
+                return cls(os.environ["VTA_CONNECT_URL"], f.read().strip())
         return cls(os.environ["VTA_CONNECT_URL"], os.environ["VTA_CONNECT_SECRET"])
 
     def __repr__(self) -> str:

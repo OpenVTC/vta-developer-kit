@@ -1,0 +1,6 @@
+{
+  "name": "kit-lab-python-oidc-driver",
+  "private": true,
+  "type": "module",
+  "dependencies": { "playwright-core": "1.66.1" }
+}

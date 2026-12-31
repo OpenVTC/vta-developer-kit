@@ -61,8 +61,23 @@ to level 2, now fixed in the lab). If you write your own client, choose the key 
 ## Never run
 
 - A real phone (camera, the owner check, the election screen). The wallet side was a stand-in.
-- Lab cases 2c-v02 (`fetch-request` 0.2), 2b (known-VTA scan), 5b (token renewal at the horizon), 6 (connect service and
-  Python against a real VTA) and 7 (Rust end to end).
-- The connect service and the Python example against a real VTA (they ran against a fake VTA only).
+- Lab cases 2c-v02 (`fetch-request` 0.2), 2b (known-VTA scan), 5b (token renewal at the horizon) and 7 (Rust end to end)
+  against the lab stack.
+
+## Python
+
+- There is no native Python HCP client. Python uses the connect service (`modules/connect-service`), where proof stops at
+  the service.
+- Run against a real VTA and mediator (lab case 6, 2026-12-30, a stand-in wallet, TSP and DIDComm): request, approve,
+  confirm, query, a restart of the service, revoke (also while the service was down), decline, create with a repeated
+  idempotency key, and revise. **Not** run against a real VTA: withdraw, sharing reports, events, relinquish on its own,
+  a grant's expiry and a rate-limited refusal. That run used a debug build of the service.
+- The wheel (`examples/python-connect/build-wheel.sh`, not published) has been built and run for Linux x86_64 only. Lab
+  case 6 passed from an installed wheel (a release build) on 2026-12-30, over TSP and DIDComm. Not built or run: arm64,
+  macOS, Windows.
+- Run against a fake VTA only: the Python client's contract cases.
+- Sign-in from Python is `examples/python-oidc`, through `vti-oidc-provider` (`lab/python-oidc`). The provider signs
+  ES256 or EdDSA and never RS256, so a library that accepts only RS256 cannot use it. It has no end-session endpoint, and
+  removing a person at the provider does not end a session an app already holds.
 
 Full lists: `lab/RESULTS.md`, `docs/assumptions.md` ("Not run" in each section).

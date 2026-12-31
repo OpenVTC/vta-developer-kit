@@ -31,6 +31,27 @@ async fn main() {
     }
 }
 
+/// Resolves on Ctrl-C (SIGINT) or, on Unix, SIGTERM: what `docker stop` and a service manager send. A process that is
+/// PID 1 in a container ignores a SIGTERM it has no handler for, and is killed without closing its sessions.
+#[cfg(unix)]
+fn stop_requested() -> std::io::Result<impl std::future::Future<Output = std::io::Result<()>>> {
+    use tokio::signal::unix::{SignalKind, signal};
+    let mut interrupt = signal(SignalKind::interrupt())?;
+    let mut terminate = signal(SignalKind::terminate())?;
+    Ok(async move {
+        tokio::select! {
+            _ = interrupt.recv() => {}
+            _ = terminate.recv() => {}
+        }
+        Ok(())
+    })
+}
+
+#[cfg(not(unix))]
+fn stop_requested() -> std::io::Result<impl std::future::Future<Output = std::io::Result<()>>> {
+    Ok(tokio::signal::ctrl_c())
+}
+
 async fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     let secret = match arg(args, "--secret-file") {
         Some(path) => std::fs::read_to_string(path)?.trim().to_owned(),
@@ -71,8 +92,10 @@ async fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     };
     connector.restore().await;
     let handle = serve(&config, connector).await?;
+    // Installed before the service says it listens: from then on a stop request is never missed.
+    let stop = stop_requested()?;
     println!("listening on {}", handle.addr);
-    tokio::signal::ctrl_c().await?;
+    stop.await?;
     handle.stop().await;
     Ok(())
 }

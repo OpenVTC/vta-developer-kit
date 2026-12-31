@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Run the whole lab: fresh real stack (the starter's VTA and mediator images), the driver's cases, the Rust e2e reference,
 # RESULTS.md, then tear everything down. Local only. Usage: lab/run.sh [--keep-stack] [--skip-rust]
+# Case 6 (the connect service and the Python example) runs when VTA_KIT_BIN names a real vta-kit-connect binary; it
+# brings up its own fresh stacks, so --keep-stack does not keep the first one then (lab/python-connect/run.sh).
 set -uo pipefail
 umask 002
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -38,6 +40,13 @@ elif [ "$RUST" = 1 ] && [ -n "$VTI_HCP14" ] && [ -d "$VTI_HCP14" ]; then
   ( cd "$VTI_HCP14" && CARGO_TARGET_DIR="$LAB_DIR/target" HEAVY_WAIT="${HEAVY_WAIT:-1800}" cargo test --locked -p vta-mcp --features hcp-e2e -- hcp_e2e --nocapture ) > "$LAB_DIR/hcp_e2e.log" 2>&1
   rc=$?
 else rc=skipped; fi
+if [ -n "${VTA_KIT_BIN:-}" ]; then
+  echo "== case 6: the connect service and the Python example"
+  OUT="$RESULTS_JSON" "$HERE/python-connect/run.sh" 2>&1 | tee "$LAB_DIR/case6.log"
+else
+  node -e 'const fs=require("fs"),p=process.env.RESULTS_JSON,r=JSON.parse(fs.readFileSync(p));r.push({id:"6",title:"the connect service and the Python example against the real VTA",status:"not-run",detail:"not run: VTA_KIT_BIN is not set (lab/python-connect/run.sh)",seconds:0});fs.writeFileSync(p,JSON.stringify(r,null,2));'
+fi
+
 node -e '
 const fs=require("fs"); const p=process.env.RESULTS_JSON; const r=JSON.parse(fs.readFileSync(p));
 const log=fs.existsSync(process.env.LAB_DIR+"/hcp_e2e.log")?fs.readFileSync(process.env.LAB_DIR+"/hcp_e2e.log","utf8"):"";

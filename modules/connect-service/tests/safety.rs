@@ -207,3 +207,44 @@ fn control_the_search_finds_a_token_where_one_is_put() {
     assert!(format!("body {t}").contains(t));
     assert!(!rig.logs().contains(t));
 }
+
+/// `docker stop` and a service manager send SIGTERM: the service closes its sessions and exits cleanly, rather than
+/// being killed by the signal.
+#[cfg(unix)]
+#[test]
+fn a_termination_signal_stops_the_service_cleanly() {
+    use std::io::{BufRead, BufReader};
+    let dir = tempfile::tempdir().expect("dir");
+    for signal in ["-TERM", "-INT"] {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_vta-kit-connect"))
+            .args(["--app-name", APP, "--listen", "127.0.0.1:0", "--state-dir"])
+            .arg(dir.path())
+            .env("VTA_KIT_CONNECT_SECRET", SECRET)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("starts");
+        let mut line = String::new();
+        BufReader::new(child.stdout.take().expect("piped"))
+            .read_line(&mut line)
+            .expect("a first line");
+        assert!(line.starts_with("listening on "), "{line:?}");
+        let sent = Command::new("kill")
+            .args([signal, &child.id().to_string()])
+            .status()
+            .expect("kill runs");
+        assert!(sent.success());
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(8);
+        let status = loop {
+            if let Some(status) = child.try_wait().expect("wait") {
+                break status;
+            }
+            if std::time::Instant::now() > deadline {
+                let _ = child.kill();
+                panic!("{signal}: the service did not stop");
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        };
+        assert_eq!(status.code(), Some(0), "{signal}: {status:?}");
+    }
+}
