@@ -31,6 +31,9 @@ const MAX_GRANT_SECONDS: u64 = 24 * 3600;
 /// How many events are kept for a caller that is slow to ask.
 const EVENT_CAPACITY: usize = 1000;
 const INDEX_KEY: &str = "connect-service:vtas";
+const ENDED_KEY: &str = "connect-service:ended";
+/// How many ended connections are remembered across restarts; the oldest is forgotten first.
+const ENDED_CAPACITY: usize = 1000;
 
 /// How a connection ended, in the interface's terms.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,6 +54,18 @@ impl Ended {
             Self::Revoked => "revoked",
             Self::Relinquished => "relinquished",
         }
+    }
+
+    fn from_kept(reason: &str) -> Option<Self> {
+        [
+            Self::Declined,
+            Self::Denied,
+            Self::Expired,
+            Self::Revoked,
+            Self::Relinquished,
+        ]
+        .into_iter()
+        .find(|how| how.as_str() == reason)
     }
 
     fn error(self) -> HcpError {
@@ -77,9 +92,20 @@ struct Meta {
     pending_ms: u64,
     /// When the grant ends (milliseconds), once it is known: what tells `expired` from `revoked` when the VTA refuses a token.
     end_ms: Option<u64>,
-    /// Decided here (a hold that ran out, a grant past its end, an ending this service made), ahead of the library.
-    ended: Option<Ended>,
+    /// How the connection ended, and whether it was confirmed then. Final, and kept across a restart: the library
+    /// forgets a grant once it has ended.
+    ended: Option<(Ended, bool)>,
     seen_directives: HashSet<String>,
+}
+
+/// What is kept of an ended connection: no token, key or entry.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct KeptEnd {
+    id: String,
+    vta: String,
+    reason: String,
+    confirmed: bool,
+    requested_ms: u64,
 }
 
 /// The events a caller reads with `onEvent`, each with a sequence number, and what has been told already.
@@ -454,6 +480,26 @@ impl Connector {
     /// After a restart: take back every kept grant of every VTA this service has met, each checked at its VTA before it
     /// is served from. A VTA that cannot be reached now leaves its grants unchecked, and checked on first use.
     pub async fn restore(&self) {
+        // Ended connections first: an ending is final, whatever the library still holds for the grant.
+        for kept in self.kept_ends() {
+            let Some(how) = Ended::from_kept(&kept.reason) else {
+                continue;
+            };
+            let meta = Meta {
+                vta: kept.vta,
+                label: self.app_name.clone(),
+                match_number: None,
+                requested_ms: kept.requested_ms,
+                pending_ms: 0,
+                end_ms: None,
+                ended: Some((how, kept.confirmed)),
+                seen_directives: HashSet::new(),
+            };
+            self.metas
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(kept.id, meta);
+        }
         for vta in self.vta_index() {
             let Ok(client) = self.client_for(&vta).await else {
                 continue;
@@ -522,9 +568,39 @@ impl Connector {
             .map(|m| m.vta.clone())
     }
 
-    fn set_ended(&self, id: &str, how: Ended) {
-        if let Some(m) = self.metas.lock().unwrap_or_else(|e| e.into_inner()).get_mut(id) {
-            m.ended.get_or_insert(how);
+    fn kept_ends(&self) -> Vec<KeptEnd> {
+        self.records
+            .get(ENDED_KEY)
+            .ok()
+            .flatten()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default()
+    }
+
+    fn set_ended(&self, id: &str, how: Ended, confirmed: bool) {
+        {
+            // The lock is held over the write, so that two endings do not overwrite each other's record.
+            let mut metas = self.metas.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(m) = metas.get_mut(id)
+                && m.ended.is_none()
+            {
+                m.ended = Some((how, confirmed));
+                let mut all = self.kept_ends();
+                all.push(KeptEnd {
+                    id: id.to_owned(),
+                    vta: m.vta.clone(),
+                    reason: how.as_str().to_owned(),
+                    confirmed,
+                    requested_ms: m.requested_ms,
+                });
+                all.drain(..all.len().saturating_sub(ENDED_CAPACITY));
+                let kept = serde_json::to_vec(&all)
+                    .ok()
+                    .is_some_and(|bytes| self.records.put(ENDED_KEY, &bytes).is_ok());
+                if !kept {
+                    tracing::warn!("an ended connection could not be kept; after a restart it is not listed");
+                }
+            }
         }
         match how {
             Ended::Revoked => self.events.terminal("revoked", id),
@@ -538,13 +614,16 @@ impl Connector {
         let vta = self
             .meta_vta(id)
             .ok_or_else(|| HcpError::not_connected(Reason::UnknownConnection))?;
+        if let Some(view) = self.ended_view(id) {
+            return Ok((view, None));
+        }
         let client = self.client_for(&vta).await?;
         let status = client
             .status(id)
             .await
             .ok_or_else(|| HcpError::not_connected(Reason::UnknownConnection))?;
         let now = self.clock.now_ms();
-        let (requested, pending_ms, decided, label, known_end, number) = {
+        let (requested, pending_ms, label, known_end, number) = {
             let mut metas = self.metas.lock().unwrap_or_else(|e| e.into_inner());
             let m = metas
                 .get_mut(id)
@@ -555,7 +634,6 @@ impl Connector {
             (
                 m.requested_ms,
                 m.pending_ms,
-                m.ended,
                 m.label.clone(),
                 m.end_ms,
                 m.match_number.clone(),
@@ -569,26 +647,19 @@ impl Connector {
             o.insert("vta".into(), json!(vta));
             o
         };
-        let ended = |mut o: Map<String, Value>, how: Ended| {
-            o.insert("confirmed".into(), json!(false));
-            o.insert("endedReason".into(), json!(how.as_str()));
-            Value::Object(o)
+        let ended = |how: Ended, confirmed: bool| {
+            self.set_ended(id, how, confirmed);
+            let view = self
+                .ended_view(id)
+                .ok_or_else(|| HcpError::not_connected(Reason::UnknownConnection))?;
+            Ok((view, None))
         };
-        if let Some(how) = decided {
-            let confirmed = matches!(&status, GrantStatus::Granted(i) if i.confirmed);
-            let mut v = ended(base("ended"), how);
-            v["confirmed"] = json!(confirmed);
-            return Ok((v, None));
-        }
         match status {
             GrantStatus::Granted(info) => {
                 // A temporary grant with no readable end is not used; a persistent one need not have one.
                 let end = grant_end_ms(&info);
                 if (end.is_none() && !info.persistent) || end.is_some_and(|end| now >= end) {
-                    self.set_ended(id, Ended::Expired);
-                    let mut v = ended(base("ended"), Ended::Expired);
-                    v["confirmed"] = json!(info.confirmed);
-                    return Ok((v, None));
+                    return ended(Ended::Expired, info.confirmed);
                 }
                 let mut o = base("granted");
                 o.insert("confirmed".into(), json!(info.confirmed));
@@ -616,13 +687,11 @@ impl Connector {
                     }
                     other => end_of(&other),
                 };
-                self.set_ended(id, how);
-                Ok((ended(base("ended"), how), None))
+                ended(how, false)
             }
             _ => {
                 if now.saturating_sub(requested) >= pending_ms {
-                    self.set_ended(id, Ended::Expired);
-                    return Ok((ended(base("ended"), Ended::Expired), None));
+                    return ended(Ended::Expired, false);
                 }
                 let mut o = base("pending");
                 o.insert("confirmed".into(), json!(false));
@@ -632,6 +701,26 @@ impl Connector {
                 Ok((Value::Object(o), None))
             }
         }
+    }
+
+    /// An ended connection as the interface shows it. It needs no VTA.
+    fn ended_view(&self, id: &str) -> Option<Value> {
+        let metas = self.metas.lock().unwrap_or_else(|e| e.into_inner());
+        let m = metas.get(id)?;
+        let (how, confirmed) = m.ended?;
+        Some(json!({ "id": id, "state": "ended", "label": m.label, "vta": m.vta,
+                     "confirmed": confirmed, "endedReason": how.as_str() }))
+    }
+
+    /// Whether the library holds this grant as confirmed now.
+    async fn held_confirmed(&self, id: &str) -> bool {
+        let Some(vta) = self.meta_vta(id) else {
+            return false;
+        };
+        let Ok(client) = self.client_for(&vta).await else {
+            return false;
+        };
+        matches!(client.status(id).await, Some(GrantStatus::Granted(i)) if i.confirmed)
     }
 
     async fn describe(&self, id: &str) -> Result<Value, HcpError> {
@@ -671,7 +760,8 @@ impl Connector {
     async fn under_error(&self, id: &str, e: &LibError) -> HcpError {
         let err = lib_to_kit(e);
         if err.code == ErrorCode::InvalidToken {
-            self.set_ended(id, Ended::Revoked);
+            let confirmed = self.held_confirmed(id).await;
+            self.set_ended(id, Ended::Revoked, confirmed);
             return err;
         }
         match self.describe(id).await {
@@ -785,11 +875,14 @@ impl Connector {
                 end_ms: None,
                 requested_ms,
                 pending_ms: self.pending_ms(persistent),
-                // The first answer is a refusal: the provider's policy said no, not the person.
-                ended: matches!(status, GrantStatus::Ended { .. }).then_some(Ended::Denied),
+                ended: None,
                 seen_directives: HashSet::new(),
             },
         );
+        // The first answer is a refusal: the provider's policy said no, not the person.
+        if matches!(status, GrantStatus::Ended { .. }) {
+            self.set_ended(&id, Ended::Denied, false);
+        }
         self.describe(&id).await
     }
 
@@ -1014,7 +1107,7 @@ impl Connector {
             // Ending is always safe, and an ended connection is over.
             Some("ended") => return Ok(json!({})),
             Some("pending") => {
-                self.set_ended(id, Ended::Relinquished);
+                self.set_ended(id, Ended::Relinquished, false);
                 return Ok(json!({}));
             }
             _ => {}
@@ -1022,7 +1115,7 @@ impl Connector {
         let vta = self.meta_vta(id).ok_or_else(unavailable)?;
         let client = self.client_for(&vta).await?;
         match client.relinquish(id).await {
-            Ok(_) => self.set_ended(id, Ended::Relinquished),
+            Ok(_) => self.set_ended(id, Ended::Relinquished, false),
             Err(e) => {
                 let err = self.under_error(id, &e).await;
                 // The grant had ended already, or ended under this call: that is not a failure to give it up.

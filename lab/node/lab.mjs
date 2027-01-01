@@ -2,10 +2,11 @@
 // the stand-in wallet (the VTA's admin did:key, which is also its HCP management client) that decides, elects, revokes.
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
-import { ed25519 } from "@noble/curves/ed25519.js";
+import { x25519 } from "@noble/curves/ed25519.js";
 import { signerFromPrivateKey, signTrustTask } from "@openvtc/trust-tasks-proof";
 import { connectVtaViaMediator } from "@openvtc/vti-didcomm-js";
 import { HcpKitClient, createIdentity, didcommConnector, DidcommWire, DIDCOMM_ENVELOPE, linkOf } from "@vta-developer-kit/hcp";
+import { RenewingSession } from "./session.mjs";
 
 export const LAB_DIR = process.env.LAB_DIR ?? "/tmp/hcplab";
 export const VTA_HOST = process.env.VTA_HOST ?? "vta.hcplab.test";
@@ -51,34 +52,43 @@ export class Wallet {
     const s = stack();
     const identity = createIdentity(s.adminSeed);
     if (identity.did !== s.adminDid) throw new Error("admin identity mismatch");
-    const mc = await connectVtaViaMediator({
-      vtaDid: s.vtaDid, mediatorDid: s.mediatorDid, clientDid: identity.did,
-      clientX25519Private: identity.decryptionKey, clientX25519Public: undefined ?? (await import("@noble/curves/ed25519.js")).x25519.getPublicKey(identity.decryptionKey),
-      netPolicy: NET_POLICY,
-    });
-    const w = new Wallet(s, identity, mc);
+    const w = new Wallet(s, identity);
+    await w.link.connect();
     return w;
   }
-  constructor(s, identity, mc) {
-    this.s = s; this.identity = identity; this.mc = mc; this.inbox = []; this.waiters = [];
-    mc.session.onMessage = async (message, _thid, sender) => {
-      if (sender.did !== s.vtaDid) return;
-      this.inbox.push(message);
-      for (const w of this.waiters.splice(0)) w();
-    };
+  constructor(s, identity) {
+    this.s = s; this.identity = identity; this.inbox = []; this.waiters = [];
+    // The mediator closes a session after about 15 minutes: `link` replaces it before then, and after any drop.
+    this.link = new RenewingSession(async (lost) => {
+      const mc = await connectVtaViaMediator({
+        vtaDid: s.vtaDid, mediatorDid: s.mediatorDid, clientDid: identity.did,
+        clientX25519Private: identity.decryptionKey, clientX25519Public: x25519.getPublicKey(identity.decryptionKey),
+        netPolicy: NET_POLICY,
+      });
+      mc.session.onMessage = async (message, _thid, sender) => {
+        if (sender.did !== s.vtaDid) return;
+        this.inbox.push(message);
+        for (const w of this.waiters.splice(0)) w();
+      };
+      mc.session.onClose = lost;
+      return mc;
+    });
   }
   get did() { return this.identity.did; }
+  /** The client of the session in use now. It changes: read it each time. */
+  get mc() { return this.link.current; }
   /** A signed Trust Task to the VTA and its reply document. `purpose` is the proof purpose. */
   async task(type, payload, purpose = "authentication") {
     const unsigned = { id: `urn:uuid:${randomUUID()}`, type, issuer: this.did, recipient: this.s.vtaDid, issuedAt: new Date().toISOString().replace(/\.\d+Z$/, "Z"), payload };
     const doc = signTrustTask(unsigned, this.identity.signer, { proofPurpose: purpose });
-    const reply = await this.mc.sendAndWait(DIDCOMM_ENVELOPE, doc, 30_000);
+    const reply = await this.link.use((mc) => mc.sendAndWait(DIDCOMM_ENVELOPE, doc, 30_000));
     return reply.body ?? reply;
   }
   /** The next pushed message whose body (or body.type) satisfies `pred`, waiting up to `seconds`. */
   async next(pred, seconds = 30) {
     const end = Date.now() + seconds * 1000;
     for (;;) {
+      await this.link.ready().catch((e) => console.warn(`stand-in wallet: could not reconnect: ${e.message}`));
       const i = this.inbox.findIndex(pred);
       if (i >= 0) return this.inbox.splice(i, 1)[0];
       const left = end - Date.now();
@@ -86,5 +96,5 @@ export class Wallet {
       await new Promise((r) => { this.waiters.push(r); setTimeout(r, Math.min(left, 1000)); });
     }
   }
-  close() { this.mc.close(); }
+  close() { this.link.close(); }
 }

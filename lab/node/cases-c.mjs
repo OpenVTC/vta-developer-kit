@@ -22,7 +22,7 @@ export async function casesC() {
   const s = stack();
   const wallet = await Wallet.open();
   const sessions = []; const logs = {}; const passed = {};
-  const walletOwner = { session: wallet.mc.session, mediatorDid: s.mediatorDid };
+  const walletOwner = { get session() { return wallet.mc.session; }, mediatorDid: s.mediatorDid };
   try {
     // 2a: connect scan
     await run("2a", "connect scan: the site's code names its did:peer, the wallet answers it through the mediator, the grant follows", async () => {

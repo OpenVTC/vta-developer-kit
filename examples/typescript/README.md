@@ -25,7 +25,8 @@ Read [Current limitations](#current-limitations) first.
 
 The packages are **not on npm** (`npm install @vta-developer-kit/hcp` does not work). Each release on the
 [releases page](https://github.com/OpenVTC/vta-developer-kit/releases), tagged `kit-v…`, carries them as tarballs.
-**If none is listed there yet, no release has been made: [build the tarballs](#build-the-tarballs-yourself) instead.**
+The latest is [kit-v0.1.0](https://github.com/OpenVTC/vta-developer-kit/releases/tag/kit-v0.1.0), a pre-release. To use code that no release
+has yet, [build the tarballs](#build-the-tarballs-yourself) instead.
 
 ```sh
 mkdir my-app && cd my-app && npm init -y && npm pkg set type=module
@@ -153,7 +154,7 @@ your tests.
 
 ## Build the tarballs yourself
 
-Only if there is no release for you. Needs Node 22 or newer with npm and `git`; no Rust.
+Only if the release does not have what you need. Needs Node 22 or newer with npm and `git`; no Rust.
 
 ```sh
 git clone https://github.com/OpenVTC/vta-developer-kit && cd vta-developer-kit
