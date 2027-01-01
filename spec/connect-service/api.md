@@ -91,6 +91,9 @@ it is served from, the service asks the VTA about it (`read-own`), so a revocati
 connection. A request still undecided when the service stopped is not kept: the application asks again. A grant past its
 end reads as `expired`.
 
+An ended connection is kept too, with how it ended: after a restart it is listed as `ended` with the same `endedReason`,
+and an operation on it fails as it did before (the latest 1000 are remembered).
+
 ## What is not here
 
 - A connection by a code shown (the connect scan, one scan) is not offered: the target is a VTA the application names.

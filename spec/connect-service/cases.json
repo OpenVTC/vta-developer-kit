@@ -191,6 +191,265 @@
    ]
   },
   {
+   "id": "a-revoked-connection-is-still-revoked-after-a-restart",
+   "steps": [
+    {
+     "call": "requestAccess",
+     "as": "c1",
+     "with": {
+      "target": {
+       "vta": "$vta"
+      },
+      "label": "Anything the caller calls it",
+      "categories": [
+       "travel_preferences"
+      ],
+      "purposes": [
+       "https://purposes.example/travel-booking"
+      ],
+      "actions": [
+       "read"
+      ]
+     }
+    },
+    {
+     "provider": "decide",
+     "on": "c1",
+     "decision": "approve"
+    },
+    {
+     "call": "waitForGrant",
+     "on": "c1",
+     "with": {
+      "timeoutSeconds": 5
+     },
+     "expect": {
+      "ok": {
+       "state": "granted"
+      }
+     }
+    },
+    {
+     "call": "confirm",
+     "on": "c1",
+     "expect": {
+      "ok": {
+       "confirmed": true
+      }
+     }
+    },
+    {
+     "provider": "revoke",
+     "on": "c1"
+    },
+    {
+     "call": "query",
+     "on": "c1",
+     "with": {
+      "purpose": "https://purposes.example/travel-booking"
+     },
+     "expect": {
+      "error": "revoked"
+     }
+    },
+    {
+     "service": "restart"
+    },
+    {
+     "call": "connections",
+     "expect": {
+      "ok": {
+       "connections": [
+        {
+         "id": "$c1.id",
+         "state": "ended",
+         "endedReason": "revoked",
+         "confirmed": false
+        }
+       ]
+      }
+     }
+    },
+    {
+     "call": "query",
+     "on": "c1",
+     "with": {
+      "purpose": "https://purposes.example/travel-booking"
+     },
+     "expect": {
+      "error": "revoked"
+     }
+    },
+    {
+     "service": "restart"
+    },
+    {
+     "call": "connections",
+     "expect": {
+      "ok": {
+       "connections": [
+        {
+         "id": "$c1.id",
+         "state": "ended",
+         "endedReason": "revoked",
+         "confirmed": false
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-declined-request-is-still-declined-after-a-restart",
+   "steps": [
+    {
+     "call": "requestAccess",
+     "as": "c1",
+     "with": {
+      "target": {
+       "vta": "$vta"
+      },
+      "label": "Anything the caller calls it",
+      "categories": [
+       "travel_preferences"
+      ],
+      "purposes": [
+       "https://purposes.example/travel-booking"
+      ],
+      "actions": [
+       "read"
+      ]
+     }
+    },
+    {
+     "provider": "decide",
+     "on": "c1",
+     "decision": "decline"
+    },
+    {
+     "call": "waitForGrant",
+     "on": "c1",
+     "with": {
+      "timeoutSeconds": 5
+     },
+     "expect": {
+      "error": "declined"
+     }
+    },
+    {
+     "service": "restart"
+    },
+    {
+     "call": "connections",
+     "expect": {
+      "ok": {
+       "connections": [
+        {
+         "id": "$c1.id",
+         "state": "ended",
+         "endedReason": "declined",
+         "confirmed": false
+        }
+       ]
+      }
+     }
+    },
+    {
+     "call": "query",
+     "on": "c1",
+     "with": {
+      "purpose": "https://purposes.example/travel-booking"
+     },
+     "expect": {
+      "error": "declined"
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-connection-given-up-is-still-given-up-after-a-restart",
+   "steps": [
+    {
+     "call": "requestAccess",
+     "as": "c1",
+     "with": {
+      "target": {
+       "vta": "$vta"
+      },
+      "label": "Anything the caller calls it",
+      "categories": [
+       "travel_preferences"
+      ],
+      "purposes": [
+       "https://purposes.example/travel-booking"
+      ],
+      "actions": [
+       "read"
+      ]
+     }
+    },
+    {
+     "provider": "decide",
+     "on": "c1",
+     "decision": "approve"
+    },
+    {
+     "call": "waitForGrant",
+     "on": "c1",
+     "with": {
+      "timeoutSeconds": 5
+     },
+     "expect": {
+      "ok": {
+       "state": "granted"
+      }
+     }
+    },
+    {
+     "call": "confirm",
+     "on": "c1",
+     "expect": {
+      "ok": {
+       "confirmed": true
+      }
+     }
+    },
+    {
+     "call": "relinquish",
+     "on": "c1",
+     "expect": {
+      "status": 200
+     }
+    },
+    {
+     "service": "restart"
+    },
+    {
+     "call": "connections",
+     "expect": {
+      "ok": {
+       "connections": [
+        {
+         "id": "$c1.id",
+         "state": "ended",
+         "endedReason": "relinquished",
+         "confirmed": false
+        }
+       ]
+      }
+     }
+    },
+    {
+     "call": "relinquish",
+     "on": "c1",
+     "expect": {
+      "status": 200
+     }
+    }
+   ]
+  },
+  {
    "id": "discover-says-where-proof-stops",
    "steps": [
     {
