@@ -24,7 +24,7 @@
     "test": "npm run build && node --test dist/test/*.test.js web/signin.test.js"
   },
   "dependencies": {
-    "@openvtc/rp-sdk": "0.4.0",
+    "@openvtc/rp-sdk": "0.4.1",
     "@noble/curves": "^2.5.2",
     "@noble/hashes": "^2.0.0",
     "@noble/post-quantum": "0.7.1",
