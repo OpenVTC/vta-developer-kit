@@ -1,0 +1,16 @@
+# Join the recipe to the local lab of the README ("Try it with no phone"): the lab's VTA and mediator have names that
+# resolve only on its own network, and a certificate authority of their own.
+#
+#   LAB_CA=<openvti-starter>/.vta/hcp-lab/ca docker compose -f compose.yaml -f lab.yaml up -d --build
+#
+# Never for a real VTA.
+services:
+  connect:
+    environment:
+      SSL_CERT_FILE: /lab-ca/root.crt
+    volumes: ["${LAB_CA:?set LAB_CA to the lab's ca directory}:/lab-ca:ro"]
+
+networks:
+  default:
+    name: hcplab_lab
+    external: true

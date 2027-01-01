@@ -26,7 +26,8 @@ note wins over the plan, and over this repository when they disagree.
 | `examples/demo-site` | A demo site on the interface. Its source holds no task URI, key or token. `setup.js` runs it on the fake; `setup.real.js` on the real client (headless) |
 | `modules/connect-service` | The connect service (step 13): the interface as JSON on loopback for a language with no native library, in Rust on `vta-hcp-client`. Its own workspace, built on the VTI repository at a pinned commit (see `modules/connect-service/README.md`). **Proof stops at the service.** Nothing native may depend on `modules/`; CI deletes it |
 | `spec/connect-service/` | The service's API (`api.md`), its language-neutral cases (`cases.json`) and which contract cases run through it (`contract-map.json`) |
-| `examples/python-connect` | Step 12's fallback: a Python client of the connect service (standard library only), an example and tests. The native Python client waits on the upstream Python Trust Tasks library |
+| `examples/python-connect` | Step 12's fallback: a Python client of the connect service (standard library only), an example and tests, shipped with the service as a wheel (`.github/workflows/release.yml` builds and releases it). The native Python client waits on the upstream Python Trust Tasks library |
+| `examples/typescript` | Using the packages in your own Node application: install from a release, and four small programs |
 | `examples/python-oidc` | A Python web site that signs people in with their VTA through the VTI OIDC provider (Flask and Authlib, ordinary OpenID Connect) |
 | `docs/` | `KNOWN-LIMITS.md`: known limits and supported versions; `assumptions.md`: what was assumed, why, and the same-tier fallback, per step, with each step's "Not run"; `VTI-DEPENDENCIES.md`: the VTI commit the Rust sign-in and the connect service are pinned to |
 | `lab/` | A lab with a real VTA and mediator (docker, the images from openvti-starter) and a stand-in wallet, no phone: `run.sh`, `RESULTS.md` (what ran and what did not), `FINDINGS.md`. Needs docker, an openvti-starter checkout (`STARTER=`) and the images; not part of CI |
@@ -45,7 +46,24 @@ pass with `modules/` deleted; CI does exactly that.
 
 Known limits and supported versions: read [`docs/KNOWN-LIMITS.md`](docs/KNOWN-LIMITS.md) first.
 
+### Using the kit in your own application
+
+You need no Rust and none of what follows:
+
+- **TypeScript and JavaScript:** [`examples/typescript`](examples/typescript/README.md): install the packages as tarballs
+  from a release, or build them (they are not on npm). HCP, OpenID Connect sign-in and wallet sign-in examples.
+- **Python, read what a person shares (HCP):** [`examples/python-connect`](examples/python-connect/README.md): a wheel for Linux
+  x86_64 and arm64 with the connect service and its client, and a local lab with no phone. Read its "Current limitations".
+  Wheels and tarballs are attached to a [GitHub release](https://github.com/OpenVTC/vta-developer-kit/releases) once one
+  is made (none is listed there before that: each page says how to build them).
+- **Python, sign people in to a web site:** [`examples/python-oidc`](examples/python-oidc/README.md).
+
+A full native Python Trust Tasks library with DIDComm and TSP bindings is planned by the VTI team
+([said on #3390](https://github.com/OpenVTC/verifiable-trust-infrastructure/pull/3390)); there is no date yet.
+
 ### What you need
+
+For working on the kit itself:
 
 - `git`, and network access to GitHub (the Rust sign-in crate and the connect service fetch the VTI repository with cargo).
 - Node.js 22 or newer with npm (the TypeScript packages and the demo).
@@ -81,7 +99,7 @@ cargo run --example serve        # http://127.0.0.1:8080/ (the demo site also us
 The example is not reachable by a wallet (a throwaway `did:key`, plain http): it shows the wiring only. A real service needs a
 `did:webvh` behind TLS (see the comment at the top of `examples/serve.rs`).
 
-### Connect service and the Python example
+### Connect service and the Python example (from source)
 
 ```sh
 cd modules/connect-service
@@ -92,7 +110,7 @@ python3 -m unittest discover -s tests
 
 ### Sign in from a Python site (OpenID Connect)
 
-See `examples/python-oidc/README.md`.
+See `examples/python-oidc/README.md`. It needs no Rust.
 
 ## Licence
 

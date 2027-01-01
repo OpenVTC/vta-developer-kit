@@ -22,6 +22,9 @@ To check the wheel instead (`examples/python-connect/build-wheel.sh`), set `VTA_
 
 `lab/run.sh` runs it as case 6 when `VTA_KIT_BIN` is set.
 
+To try the service by hand against a lab, with your terminal as the phone, see
+`examples/python-connect/README.md`, "Try it with no phone".
+
 The containers default to `ubuntu:24.04` for the service (`SERVICE_IMAGE`; its glibc must be at least the build host's)
 and `python:3.11-slim` (`PYTHON_IMAGE`). The result of the last run is in `lab/RESULTS.md`; a container log of the
 service per transport is left under `LAB_DIR`.

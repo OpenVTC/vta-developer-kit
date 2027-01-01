@@ -53,6 +53,16 @@ defer what code could settle.
 - `packages/signin/web/` is a copy of `crates/vta-kit-signin/web/`: change the crate's file, copy it, and `npm test` in the package
   fails until they match. Sign-in flow cases go once in `spec/signin/cases.json` (a Node test fails if a Rust flow test has no case).
 
+## Releasing
+
+`.github/workflows/release.yml`, with `scripts/release.mjs`. Set `version` in `examples/python-connect/pyproject.toml`
+(it is the release's version, for the npm tarballs too) and `V=` in the READMEs of `examples/python-connect` and
+`examples/typescript` (a test holds them equal), merge, then tag that commit of `main` `kit-v<version>` and push the tag.
+The workflow builds the wheels on both architectures and the TypeScript tarballs, checks each installs and runs, and
+publishes a pre-release with them, the example programs, `SHA256SUMS` and a provenance attestation. A manual run from a
+branch builds and publishes nothing. The `package.json` files stay at `0.0.0` and private: only the packed copies differ
+(`scripts/release.mjs`, `packedManifest`).
+
 ## Heavy runs
 
 A full Rust build of the VTI-dependent crates is large (several hundred crates). Check free memory and disk first, and

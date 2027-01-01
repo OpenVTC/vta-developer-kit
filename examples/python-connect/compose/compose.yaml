@@ -2,7 +2,7 @@
 # network namespace, owned by `net`, a container that does nothing else: 127.0.0.1 is then the same in all of them, and
 # nothing on any other network can reach the service. Publish the application's ports on `net`.
 #
-#   examples/python-connect/build-wheel.sh
+#   # put the wheel in examples/python-connect/dist/: download it, or build it with ../build-wheel.sh (README)
 #   cd examples/python-connect/compose
 #   mkdir -m 700 secret && head -c 32 /dev/urandom | base64 > secret/connect && chmod 444 secret/connect
 #   docker compose up -d --build
@@ -31,6 +31,7 @@ services:
     environment:
       VTA_CONNECT_URL: http://127.0.0.1:7878
       VTA_CONNECT_SECRET_FILE: /run/secrets/connect
+      VTA_EXAMPLE_CATEGORY: ${VTA_EXAMPLE_CATEGORY:-travel_preferences}   # what example.py asks to read
     secrets: [connect]
     volumes: ["app-state:/var/lib/app"]
     restart: unless-stopped
