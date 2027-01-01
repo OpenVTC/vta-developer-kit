@@ -54,8 +54,8 @@ You need no Rust and none of what follows:
   from a release, or build them (they are not on npm). HCP, OpenID Connect sign-in and wallet sign-in examples.
 - **Python, read what a person shares (HCP):** [`examples/python-connect`](examples/python-connect/README.md): a wheel for Linux
   x86_64 and arm64 with the connect service and its client, and a local lab with no phone. Read its "Current limitations".
-  Wheels and tarballs are attached to a [GitHub release](https://github.com/OpenVTC/vta-developer-kit/releases) once one
-  is made (none is listed there before that: each page says how to build them).
+  Wheels and tarballs are attached to each [GitHub release](https://github.com/OpenVTC/vta-developer-kit/releases); the
+  latest is [kit-v0.1.0](https://github.com/OpenVTC/vta-developer-kit/releases/tag/kit-v0.1.0), a pre-release. Each page also says how to build them.
 - **Python, sign people in to a web site:** [`examples/python-oidc`](examples/python-oidc/README.md).
 
 A full native Python Trust Tasks library with DIDComm and TSP bindings is planned by the VTI team
