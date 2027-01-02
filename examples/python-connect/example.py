@@ -25,6 +25,8 @@ STATE = Path("connection.json")
 PASSING = ("subject-unavailable", "rate-limited", "unreachable")
 # How long to go on when nothing but these comes back, and the longest wait between two tries, in seconds.
 PATIENCE, LONGEST_WAIT = 600, 30
+# A request still waiting when the service stopped is not kept, nor is anything after the state directory is lost.
+NOT_KNOWN = "not connected: the service does not know this connection; ask again with `connect`"
 
 
 def connect(client: ConnectClient, vta: str, state: Path = STATE, wait_seconds: int = 120, sleep=time.sleep) -> dict:
@@ -80,11 +82,17 @@ def main(argv: list) -> int:
             print("Confirm to use it:  python3 example.py confirm")
         elif argv[:1] == ["confirm"]:
             conn = resume(client)
+            if conn is None:
+                print(NOT_KNOWN)
+                return 1
             print(json.dumps(client.confirm(conn["id"]), indent=1))
         elif argv[:1] == ["show"]:
             conn = resume(client)
-            if conn is None or conn["state"] != "granted":
-                print("not connected:", conn and conn.get("endedReason"))
+            if conn is None:
+                print(NOT_KNOWN)
+                return 1
+            if conn["state"] != "granted":
+                print("not connected:", conn.get("endedReason", conn["state"]))
                 return 1
             print(json.dumps(show(client, conn), indent=1))
         else:

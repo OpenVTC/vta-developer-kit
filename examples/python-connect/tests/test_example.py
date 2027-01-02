@@ -1,6 +1,7 @@
 """The Python example against the running service and a fake VTA: connect, survive a restart, be revoked."""
 
 import contextlib
+import functools
 import hashlib
 import io
 import json
@@ -9,6 +10,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -117,6 +119,32 @@ class Example(unittest.TestCase):
         with self.assertRaises(ConnectError) as ended:
             client.query(conn["id"], example.PURPOSE)
         self.assertEqual(ended.exception.code, "revoked")
+
+    def run_example(self, *argv):
+        """The example's command line, with its state file and this rig's service."""
+        out = io.StringIO()
+        with mock.patch.object(example.ConnectClient, "from_env", return_value=ConnectClient(
+                self.rig.base, "test-secret-0123456789-abcdefghij")), \
+                mock.patch.object(example, "resume", functools.partial(example.resume, state=self.state)), \
+                contextlib.redirect_stdout(out):
+            code = example.main(list(argv))
+        return code, out.getvalue().strip()
+
+    def test_show_says_how_a_connection_ended_also_after_a_restart(self):
+        conn = self.connect_and_approve()
+        self.state.write_text(json.dumps({"connection": conn["id"]}))
+        self.client.confirm(conn["id"])
+        cursor = self.client.subscribe()
+        self.rig.control("revoke", {"index": 0})
+        self.client.events(cursor, 5)
+        self.assertEqual(self.run_example("show"), (1, "not connected: revoked"))
+        self.rig.restart()
+        self.assertEqual(self.run_example("show"), (1, "not connected: revoked"))
+
+    def test_a_connection_the_service_does_not_know_is_said_in_words(self):
+        self.state.write_text(json.dumps({"connection": "no-such-connection"}))
+        for step in ("show", "confirm"):
+            self.assertEqual(self.run_example(step), (1, example.NOT_KNOWN))
 
     # ── A grant to keep ──────────────────────────────────────────────────
 

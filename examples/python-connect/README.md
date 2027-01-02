@@ -28,7 +28,8 @@ If the VTA is yours to run, the person's side needs this once (with `pnm`, VTI's
 ## Install
 
 Releases are on the [releases page](https://github.com/OpenVTC/vta-developer-kit/releases), tagged `kit-v…`.
-**If none is listed there yet, no release has been made: [build the wheel](#build-the-wheel-yourself) instead.**
+The latest is [kit-v0.1.0](https://github.com/OpenVTC/vta-developer-kit/releases/tag/kit-v0.1.0), a pre-release. To use code that no release
+has yet, [build the wheel](#build-the-wheel-yourself) instead.
 
 ```sh
 mkdir vta-python && cd vta-python          # any folder of your own
@@ -165,7 +166,7 @@ docker compose exec app python3 /app/example.py connect <vta-did>
 
 ## Build the wheel yourself
 
-Only if there is no release for you. It needs Rust (the toolchain in the repository's `rust-toolchain.toml`, through
+Only if the release does not have what you need. It needs Rust (the toolchain in the repository's `rust-toolchain.toml`, through
 `rustup`), [uv](https://docs.astral.sh/uv/) and the libdbus headers (`apt-get install libdbus-1-dev pkg-config` on Debian
 and Ubuntu; the built wheel needs neither). It compiles the VTI crates: expect several minutes and several GB of disk. It
 runs one compiler per core and some crates take several GB of memory each: on a machine with 32 GB or less, set
