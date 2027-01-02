@@ -27,7 +27,7 @@
     "@openvtc/rp-sdk": "0.4.1",
     "@noble/curves": "^2.5.2",
     "@noble/hashes": "^2.0.0",
-    "@noble/post-quantum": "0.7.1",
+    "@noble/post-quantum": "0.8.1",
     "@scure/base": "^2.2.0"
   }
 }
