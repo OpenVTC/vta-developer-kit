@@ -28,12 +28,12 @@ If the VTA is yours to run, the person's side needs this once (with `pnm`, VTI's
 ## Install
 
 Releases are on the [releases page](https://github.com/OpenVTC/vta-developer-kit/releases), tagged `kit-v…`.
-The latest is [kit-v0.1.0](https://github.com/OpenVTC/vta-developer-kit/releases/tag/kit-v0.1.0), a pre-release. To use code that no release
+The latest is [kit-v0.1.1](https://github.com/OpenVTC/vta-developer-kit/releases/tag/kit-v0.1.1), a pre-release. To use code that no release
 has yet, [build the wheel](#build-the-wheel-yourself) instead.
 
 ```sh
 mkdir vta-python && cd vta-python          # any folder of your own
-V=0.1.0                                    # the release you want
+V=0.1.1                                    # the release you want
 BASE=https://github.com/OpenVTC/vta-developer-kit/releases/download/kit-v$V
 WHEEL=vta_kit_connect-$V-py3-none-manylinux_2_28_$(uname -m).whl
 curl -fLO $BASE/$WHEEL && curl -fLO $BASE/example.py && curl -fLO $BASE/SHA256SUMS
