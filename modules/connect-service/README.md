@@ -63,6 +63,7 @@ VTA_KIT_BIN_DIR=$CARGO_TARGET_DIR/debug python3 -m unittest discover -s ../../ex
   `spec/connect-service/contract-map.json`, with the reason).
 - `tests/api_cases.rs` runs `spec/connect-service/cases.json`: authentication, error shape, events as a cursor, what a
   restart keeps.
+- `tests/refusals.rs`: what a caller reads when the VTA refuses a request for a grant, the first one and a held one.
 - `tests/safety.rs`: non-loopback and weak-secret refusals, wrong `Host`, no token in a response, a log or a file.
 - `examples/python-connect/tests` runs the same cases and the example through a Python client.
 

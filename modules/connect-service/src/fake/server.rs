@@ -133,6 +133,15 @@ async fn fail_next(State(v): Vta, axum::Json(b): axum::Json<Value>) -> Reply {
     ok(json!({}))
 }
 
+/// `code` is the VTA's own, as it is on the wire.
+async fn fail_next_request(State(v): Vta, axum::Json(b): axum::Json<Value>) -> Reply {
+    let Some(code) = b["code"].as_str() else {
+        return bad("no code");
+    };
+    v.fail_next_request(code);
+    ok(json!({}))
+}
+
 async fn reachable(State(v): Vta, axum::Json(b): axum::Json<Value>) -> Reply {
     v.set_reachable(b["value"].as_bool().unwrap_or(true));
     ok(json!({}))
@@ -167,6 +176,7 @@ pub async fn start(vta: Arc<FakeVta>, addr: SocketAddr) -> std::io::Result<(Sock
         .route("/control/revoke", post(revoke))
         .route("/control/advance", post(advance))
         .route("/control/failNext", post(fail_next))
+        .route("/control/failNextRequest", post(fail_next_request))
         .route("/control/setReachable", post(reachable))
         .route("/control/addDirective", post(directive))
         .route("/control/state", get(state))
