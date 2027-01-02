@@ -732,9 +732,8 @@ step 13:** none is named; a language with no native library has no way in withou
   routes once a use needs it; the library has `ConnectScan`.
 - **S13-12 (the module's tests are not in the kit's native CI).** They need the VTI tree (as the Rust sign-in crate's do, S7-1) and
   the `fake-vta` build. The kit CI runs the native tests with `modules/` deleted, and builds and tests the module in a job of its own.
-- **S13-13 (the fake VTA is a test double).** It does not verify the proof on what the service sends, replies unsigned (the library
-  accepts that from a VTA it holds no resolver for; the revocation notice it pushes is signed, as the library checks), and keeps one
-  4-hour grant per request. It is a separate process so that the service can be killed and started while the VTA stays. It proves the
+- **S13-13 (the fake VTA is a test double).** It does not verify the proof on what the service sends. It signs its replies and
+  the revocation notice it pushes, as the library uses neither without the VTA's proof. It keeps one 4-hour grant per request. It is a separate process so that the service can be killed and started while the VTA stays. It proves the
   service's behaviour, not a real VTA's.
 - **S12-1 (step 12 proper is blocked).** The native Python client is to be built on the VTI team's Python Trust Tasks library with
   DIDComm and TSP bindings; none exists in the trees searched. Nothing is written for it. **When it exists**, the contract tests run
@@ -856,7 +855,7 @@ interface, needs the same change in the VTI repository. Fallback: a `matchNumber
   of `main` (`.github/workflows/release.yml`), with a build provenance attestation and `SHA256SUMS`; marked as a
   pre-release. Not PyPI: no name is reserved there. Reason: the least a person needs to install without Rust, and nothing
   that cannot be withdrawn. **Fallback:** publish the same wheels to PyPI with trusted publishing.
-- **S12-4 (first version).** `0.1.0`, the `version` in `examples/python-connect/pyproject.toml`; the tag must name it.
+- **S12-4 (first version).** The `version` in `examples/python-connect/pyproject.toml`; the tag must name it. The first was `0.1.0`.
   **Fallback:** any version, changed there and in the README's `V=`.
 - **S12-5 (architectures).** Linux x86_64 and aarch64, `manylinux_2_28`, each built on a GitHub runner of its own
   architecture. Reason: where servers run; the service does not build on Windows and macOS has not been tried.

@@ -26,7 +26,7 @@ try {
       "@vta-developer-kit/interface": tarball("interface"),
       "@vta-developer-kit/hcp": tarball("hcp"),
       "@vta-developer-kit/signin": tarball("signin"),
-      "@openvtc/vti-didcomm-js": "0.18.0",
+      "@openvtc/vti-didcomm-js": "0.19.1",
       "openid-client": "6.9.1",
     },
     overrides: { "@vta-developer-kit/interface": "$@vta-developer-kit/interface" },

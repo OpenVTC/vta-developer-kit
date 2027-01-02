@@ -9,6 +9,7 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { base58 } from "@scure/base";
 import { jcsCanonicalize, ed25519KeyFromDidKey } from "@openvtc/rp-sdk";
+import { decodeBase58 } from "./base58.js";
 
 export const OOB_BASE = "https://trusttasks.org/spec/auth/oob";
 export const TRUST_TASK_ERROR_TYPE = "https://trusttasks.org/spec/trust-task-error/0.5";
@@ -130,7 +131,7 @@ export function contextDigest(signedStep2: unknown): string {
 
 function digestBytes(s: string): Uint8Array | null {
   try {
-    if (s.startsWith("z")) return base58.decode(s.slice(1));
+    if (s.startsWith("z")) return decodeBase58(s.slice(1), 34);
     if (s.startsWith("u")) return new Uint8Array(Buffer.from(s.slice(1), "base64url"));
   } catch {
     return null;

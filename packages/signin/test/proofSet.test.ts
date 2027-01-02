@@ -5,12 +5,14 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { ed25519 } from "@noble/curves/ed25519.js";
-import { sha256, sha384 } from "@noble/hashes/sha2.js";
-import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
+import { sha256, sha384, sha512 } from "@noble/hashes/sha2.js";
+import { ml_dsa65, ml_dsa87 } from "@noble/post-quantum/ml-dsa.js";
 import { attachEddsaJcsProof, jcsCanonicalize } from "@openvtc/rp-sdk";
 import { base58, base64urlnopad } from "@scure/base";
 import { RealCrypto, publicKeyMultibase, type Json } from "../src/index.js";
+import { base58Length, decodeBase58 } from "../src/base58.js";
 import { publicKeyOf, signatureVerifies } from "../src/proof.js";
+import { sameDigest } from "../src/wire.js";
 import { ALICE, SERVICE } from "./rig.js";
 
 const SEED = new Uint8Array(32).fill(3);
@@ -27,6 +29,7 @@ const DOCUMENT: Json = {
   authentication: KEYS,
   assertionMethod: KEYS,
 };
+const VECTORS = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..", "spec", "vectors");
 const copy = (v: Json): Json => JSON.parse(JSON.stringify(v));
 
 const NOW = "2026-12-31T10:00:00Z";
@@ -101,6 +104,33 @@ test("a proof of a suite the package does not know refuses the document, whateve
   for (const proof of [[ed, unknown], [unknown, ed], [ed, pq, unknown], unknown]) await assert.rejects(crypto().verify({ ...doc, proof }));
 });
 
+test("up to 64 listed keys of a pq signer are read, repeated ones included", async () => {
+  const doc = await signed("authentication");
+  const pq = (...ids: string[]) => crypto({ ...DOCUMENT, cryptoPosture: "pq", authentication: [...KEYS, ...ids] });
+  const others = (n: number) => Array.from({ length: n }, (_, i) => `#other-${i}`);
+  const again = (n: number, id: string) => Array<string>(n).fill(id);
+  assert.equal(await pq(...again(62, ED)).verify(doc), ALICE);
+  await assert.rejects(pq(...again(63, ED)).verify(doc), /more than 64 keys/);
+  assert.equal(await pq(...again(7, ML)).verify(doc), ALICE);
+  await assert.rejects(pq(...again(8, ML)).verify(doc), /more than 8 keys/);
+  assert.equal(await pq(...others(62)).verify(doc), ALICE);
+  await assert.rejects(pq(...others(63)).verify(doc), /more than 64 keys/);
+  const long = (n: number, characters: number) => {
+    const more = others(n).map((id) => ({ id, type: "Multikey", controller: ALICE, publicKeyMultibase: "u".padEnd(characters, "A") }));
+    return crypto({ ...DOCUMENT, cryptoPosture: "pq", verificationMethod: [...DOCUMENT.verificationMethod, ...more], authentication: [...KEYS, ...others(n)] });
+  };
+  assert.equal(await long(7, 201).verify(doc), ALICE);
+  await assert.rejects(long(8, 201).verify(doc), /more than 8 keys of over 200 characters/);
+  assert.equal(await long(62, 199).verify(doc), ALICE);
+});
+
+test("a pq signer whose ML-DSA key is in a JWK is refused", async () => {
+  const doc = await signed("authentication");
+  const jwk = { id: ML, type: "JsonWebKey", controller: ALICE, publicKeyJwk: { kty: "AKP" } };
+  const document = { ...DOCUMENT, cryptoPosture: "pq", verificationMethod: [DOCUMENT.verificationMethod[0], jwk] };
+  await assert.rejects(crypto(document).verify({ ...doc, proof: doc.proof[0] }));
+});
+
 test("a signer that declares the pq posture must send a proof for each ML-DSA key it lists", async () => {
   const doc = await signed("authentication");
   const alone = { ...doc, proof: doc.proof[0] };
@@ -114,6 +144,51 @@ test("a signer that declares the pq posture must send a proof for each ML-DSA ke
   await assert.rejects(crypto({ ...pq, verificationMethod: [edKey], authentication: [ED, pqKey] }).verify(alone), "an embedded key");
   const renewed = { ...pqKey, id: `${ML}-new` };
   await assert.rejects(crypto({ ...pq, verificationMethod: [edKey, renewed], authentication: [ED, renewed.id] }).verify(doc), "a proof by a key it does not list");
+});
+
+/** `@scure/base` writes no value this long. */
+function encodeBase58(bytes: Uint8Array): string {
+  let text = "";
+  for (let n = BigInt(`0x${Buffer.from(bytes).toString("hex")}`); n > 0n; n /= 58n) text = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"[Number(n % 58n)] + text;
+  return text;
+}
+
+test("an mldsa87-jcs-2024 proof is accepted beside the Ed25519 proof", async () => {
+  const { secretKey, publicKey } = ml_dsa87.keygen(SEED);
+  const doc = await signed("authentication");
+  const { proof, ...body } = doc;
+  const { proofValue: _v, ...rest } = proof[1];
+  const config = { ...rest, cryptosuite: "mldsa87-jcs-2024" };
+  const hash = (v: Json) => sha512(new TextEncoder().encode(jcsCanonicalize(v)));
+  const signature = ml_dsa87.sign(new Uint8Array([...hash(config), ...hash(body)]), secretKey);
+  const pq = { ...config, proofValue: `z${encodeBase58(signature)}` };
+  const key = `z${encodeBase58(new Uint8Array([0x92, 0x24, ...publicKey]))}`;
+  const [edKey, pqKey] = DOCUMENT.verificationMethod;
+  const c = crypto({ ...DOCUMENT, cryptoPosture: "pq", verificationMethod: [edKey, { ...pqKey, publicKeyMultibase: key }] });
+  assert.equal(await c.verify({ ...body, proof: [proof[0], pq] }), ALICE);
+  await assert.rejects(c.verify({ ...body, payload: { a: 2 }, proof: [proof[0], pq] }));
+  await assert.rejects(c.verify({ ...body, proof: [proof[0], { ...pq, proofValue: pq.proofValue + "11" }] }), /too long|not verify/);
+});
+
+test("a proof made by the Rust library that signs for a VTA verifies (mldsa87-jcs-2024)", () => {
+  const made = JSON.parse(readFileSync(join(VECTORS, "tdk", "mldsa87-jcs-2024.json"), "utf8"));
+  const { publicKey } = ml_dsa87.keygen(Buffer.from(made.seed_hex, "hex"));
+  assert.ok(signatureVerifies(made.document, made.expected_proof, publicKey));
+  assert.ok(!signatureVerifies({ ...made.document, name: "changed" }, made.expected_proof, publicKey));
+});
+
+test("a value is read up to the length it can have", () => {
+  for (const size of [34, 2594, 4627]) {
+    const largest = new Uint8Array(size).fill(255);
+    const text = encodeBase58(largest);
+    assert.equal(text.length, base58Length(size));
+    assert.deepEqual(decodeBase58(text, size), largest);
+    assert.throws(() => decodeBase58(`${text}1`, size), /too long/);
+  }
+  assert.equal(base58Length(4627), 6319);
+  assert.throws(() => decodeBase58("0", 34), /not a base58/);
+  assert.ok(sameDigest(`z${"11".repeat(17)}`, `z${"11".repeat(17)}`));
+  assert.ok(!sameDigest(`z${"z".repeat(48)}`, `z${"z".repeat(48)}`));
 });
 
 test("a proof that was made in the future, or has expired, refuses the document", async () => {
@@ -132,7 +207,7 @@ test("a proof that was made in the future, or has expired, refuses the document"
 
 for (const size of [44, 65]) {
   test(`the W3C example of mldsa${size}-jcs-2024 verifies`, () => {
-    const path = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..", "spec", "vectors", "quantum-resistant", `signed-mldsa${size}-jcs-2024.json`);
+    const path = join(VECTORS, "quantum-resistant", `signed-mldsa${size}-jcs-2024.json`);
     const { proof, ...body } = JSON.parse(readFileSync(path, "utf8"));
     const key = publicKeyOf(proof.verificationMethod.slice("did:key:".length).split("#", 1)[0], proof.cryptosuite);
     assert.ok(signatureVerifies(body, proof, key));

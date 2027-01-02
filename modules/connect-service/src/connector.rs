@@ -236,7 +236,10 @@ fn lib_to_kit(e: &LibError) -> HcpError {
         // The VTA refused a renewal, a check or a held request only for now: the connection stays, and a later call asks
         // again (after the library's wait).
         LibError::PutOff { .. } => HcpError::new(ErrorCode::SubjectUnavailable),
-        LibError::NoAnswer(_) | LibError::Connect(_) => HcpError::new(ErrorCode::Unreachable),
+        // The answer came, but the key that signed it could not be looked up: as with no answer, what was asked may have been done.
+        LibError::NoAnswer(_) | LibError::NotChecked { .. } | LibError::Connect(_) => {
+            HcpError::new(ErrorCode::Unreachable)
+        }
         _ => HcpError::new(ErrorCode::SubjectUnavailable),
     }
 }
@@ -1225,5 +1228,18 @@ mod end_of_grant_tests {
         assert_eq!(end(json!({ "expiresAt": "soon" })), Some(0));
         assert_eq!(end(json!({ "expiresAt": 5 })), Some(0));
         assert_eq!(end(json!({ "expiresAt": "1970-01-01T00:00:01Z" })), Some(1000));
+    }
+}
+
+#[cfg(test)]
+mod error_tests {
+    use super::*;
+
+    #[test]
+    fn a_reply_that_could_not_be_checked_reads_as_no_answer() {
+        let e = LibError::NotChecked {
+            thread_id: "urn:uuid:1".into(),
+        };
+        assert_eq!(lib_to_kit(&e).code, ErrorCode::Unreachable);
     }
 }

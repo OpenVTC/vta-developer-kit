@@ -127,6 +127,35 @@ test("a signer that declares the pq posture must send a proof for each ML-DSA ke
   assert.equal(await check(answer, { ...pq, verificationMethod: [edKey, renewed], authentication: [edKey!.id, renewed.id] }), false, "a proof by a key it does not list");
 });
 
+test("up to 64 listed keys of a pq signer are read, repeated ones included", async () => {
+  const { answer, document, check } = await answered();
+  const [edKey, pqKey] = document.verificationMethod as { id: string }[];
+  const pq = (...ids: string[]): DidDocument => ({ ...document, cryptoPosture: "pq", authentication: [edKey!.id, pqKey!.id, ...ids] });
+  const others = (n: number) => Array.from({ length: n }, (_, i) => `#other-${i}`);
+  const again = (n: number, id: string) => Array<string>(n).fill(id);
+  assert.ok(await check(answer, pq(...again(62, edKey!.id))));
+  assert.equal(await check(answer, pq(...again(63, edKey!.id))), false);
+  assert.ok(await check(answer, pq(...again(7, pqKey!.id))));
+  assert.equal(await check(answer, pq(...again(8, pqKey!.id))), false, "a ninth long key");
+  assert.ok(await check(answer, pq(...others(62))));
+  assert.equal(await check(answer, pq(...others(63))), false);
+  const long = (n: number, characters: number): DidDocument => {
+    const more = others(n).map((id) => ({ id, type: "Multikey", controller: document.id, publicKeyMultibase: "u".padEnd(characters, "A") }));
+    return { ...pq(...others(n)), verificationMethod: [edKey!, pqKey!, ...more] };
+  };
+  assert.ok(await check(answer, long(7, 201)));
+  assert.equal(await check(answer, long(8, 201)), false, "a ninth long key");
+  assert.ok(await check(answer, long(62, 199)));
+});
+
+test("a pq signer whose ML-DSA key is in a JWK is refused", async () => {
+  const { answer, document, check } = await answered();
+  const [edKey, pqKey] = document.verificationMethod as Record<string, unknown>[];
+  const jwk = { id: pqKey!["id"], type: "JsonWebKey", controller: document.id, publicKeyJwk: { kty: "AKP" } };
+  const alone = { ...answer, proof: answer.proof[0] } as Doc;
+  assert.equal(await check(alone, { ...document, cryptoPosture: "pq", verificationMethod: [edKey, jwk] }), false);
+});
+
 for (const size of [44, 65]) {
   test(`the W3C example of mldsa${size}-jcs-2024 verifies`, () => {
     const path = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..", "spec", "vectors", "quantum-resistant", `signed-mldsa${size}-jcs-2024.json`);

@@ -5,8 +5,9 @@
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { sha256, sha384, sha512 } from "@noble/hashes/sha2.js";
 import { ml_dsa44, ml_dsa65, ml_dsa87 } from "@noble/post-quantum/ml-dsa.js";
-import { base58, base64urlnopad } from "@scure/base";
+import { base64urlnopad } from "@scure/base";
 import { jcsCanonicalize, resolveRelationshipKey, type DidDocument, type DidDocumentResolver, type VerificationMethod } from "@openvtc/rp-sdk";
+import { base58Length, decodeBase58 } from "./base58.js";
 import type { Json } from "./wire.js";
 
 export type ProofPurpose = "authentication" | "assertionMethod";
@@ -30,8 +31,15 @@ const SUITES: ReadonlyMap<string, Suite> = new Map([
 /** Most proofs one document may carry. */
 const MAX_PROOFS = 8;
 
-/** The longest key or signature is an ML-DSA-87 signature, 4,627 bytes. Base58 takes quadratic time, so more is not decoded. */
-const MAX_MULTIBASE = 6_500;
+/** The longest key or signature is an ML-DSA-87 signature. */
+const MAX_BYTES = 4_627;
+
+/** Most entries of one relationship of a DID document. One listed twice counts twice. */
+const MAX_LISTED_KEYS = 64;
+/** Most of them that may be long, as post-quantum keys are. */
+const MAX_LONG_KEYS = 8;
+/** A multikey of more characters is long. An Ed25519 key has 48. */
+const LONG_KEY_CHARS = 200;
 
 /**
  * Check every proof of `doc`, each made for `purpose` by a key that its issuer's DID document lists for it.
@@ -63,23 +71,33 @@ export async function verifyProofs(doc: Json, purpose: ProofPurpose, resolver: D
 
   const document = await resolver.resolveDidDocument(issuer);
   if (document.id !== issuer) throw new Error("the resolved document is another DID's");
-  if (!requiredSuites(document, purpose).every((s) => suites.has(s))) throw new Error("a proof is missing");
   const { proof: _p, ...body } = doc;
   for (const proof of proofs) {
     const key = proof.cryptosuite === ED25519 ? await resolveRelationshipKey({ resolveDidDocument: async () => document }, issuer, proof.verificationMethod, purpose) : keyIn(document, proof, purpose);
     if (!signatureVerifies(body, proof, key)) throw new Error("signature does not verify");
   }
+  if (!requiredSuites(document, purpose).every((s) => suites.has(s))) throw new Error("a proof is missing");
   return issuer;
 }
 
 /**
  * The suites an issuer that declares the `pq` posture must sign with: each one it lists a key for under `purpose`
  * (`vta/dids/_shared/0.5` §21, SPEC §4.7.4 "published-algorithm rule"). Without it, removing the ML-DSA proof goes unnoticed.
+ *
+ * Throws for more than `MAX_LISTED_KEYS` keys or `MAX_LONG_KEYS` long ones, before any is decoded, and for an ML-DSA key in a JWK,
+ * which the kit does not read.
  */
 function requiredSuites(document: DidDocument, purpose: ProofPurpose): string[] {
   if ((document as Json).cryptoPosture !== "pq") return [];
-  const keys = (document[purpose] ?? []).map((entry) => methodIn(document, typeof entry === "string" ? entry : entry.id, purpose)?.publicKeyMultibase);
-  return [...SUITES].filter(([, suite]) => keys.some((k) => k !== undefined && isOfType(decodeMultibase(k), suite))).map(([name]) => name);
+  const ids = (document[purpose] ?? []).map((entry) => absolute(document, typeof entry === "string" ? entry : entry.id));
+  if (ids.length > MAX_LISTED_KEYS) throw new Error(`more than ${MAX_LISTED_KEYS} keys`);
+  const methods = ids.map((id) => methodIn(document, id, purpose));
+  if (methods.filter((m) => (m?.publicKeyMultibase?.length ?? 0) > LONG_KEY_CHARS).length > MAX_LONG_KEYS) throw new Error(`more than ${MAX_LONG_KEYS} keys of over ${LONG_KEY_CHARS} characters`);
+  const keys = methods.map((method) => {
+    if (method?.publicKeyJwk?.kty === "AKP") throw new Error("an ML-DSA key in a JWK");
+    return method?.publicKeyMultibase === undefined ? null : decodeMultibase(method.publicKeyMultibase);
+  });
+  return [...SUITES].filter(([, suite]) => keys.some((k) => k && isOfType(k, suite))).map(([name]) => name);
 }
 
 /** How far ahead of the service's clock a proof may be made, as in the Trust Tasks library's verifier. */
@@ -108,10 +126,12 @@ export function signatureVerifies(body: Json, proof: Json, key: Uint8Array): boo
   return suite.verify(decodeMultibase(proofValue), new Uint8Array([...hash(config), ...hash(body)]), key);
 }
 
+const absolute = (document: DidDocument, ref: string): string => (ref.startsWith("#") ? document.id + ref : ref);
+
 /** The verification method `id` in `document`, when the document lists it under `purpose`. */
 function methodIn(document: DidDocument, id: string, purpose: ProofPurpose): VerificationMethod | undefined {
-  const abs = (ref: string) => (ref.startsWith("#") ? document.id + ref : ref);
-  const isIt = (entry: string | VerificationMethod) => abs(typeof entry === "string" ? entry : entry.id) === abs(id);
+  const wanted = absolute(document, id);
+  const isIt = (entry: string | VerificationMethod) => absolute(document, typeof entry === "string" ? entry : entry.id) === wanted;
   const listed = (document[purpose] ?? []).find(isIt);
   return typeof listed === "string" ? (document.verificationMethod ?? []).find(isIt) : listed;
 }
@@ -135,8 +155,8 @@ export function publicKeyOf(multikey: string, cryptosuite: string): Uint8Array {
 
 /** Multibase base58btc (`z`) or base64url without padding (`u`), the two that proofs and keys use. */
 function decodeMultibase(text: string): Uint8Array {
-  if (text.length > MAX_MULTIBASE) throw new Error("too long");
-  if (text.startsWith("z")) return base58.decode(text.slice(1));
+  if (text.length > 1 + base58Length(MAX_BYTES)) throw new Error("too long");
+  if (text.startsWith("z")) return decodeBase58(text.slice(1), MAX_BYTES);
   if (text.startsWith("u")) return base64urlnopad.decode(text.slice(1));
   throw new Error("not base58btc or base64url multibase");
 }

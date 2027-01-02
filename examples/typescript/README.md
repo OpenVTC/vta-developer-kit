@@ -25,15 +25,15 @@ Read [Current limitations](#current-limitations) first.
 
 The packages are **not on npm** (`npm install @vta-developer-kit/hcp` does not work). Each release on the
 [releases page](https://github.com/OpenVTC/vta-developer-kit/releases), tagged `kit-v…`, carries them as tarballs.
-The latest is [kit-v0.1.0](https://github.com/OpenVTC/vta-developer-kit/releases/tag/kit-v0.1.0), a pre-release. To use code that no release
+The latest is [kit-v0.1.1](https://github.com/OpenVTC/vta-developer-kit/releases/tag/kit-v0.1.1), a pre-release. To use code that no release
 has yet, [build the tarballs](#build-the-tarballs-yourself) instead.
 
 ```sh
 mkdir my-app && cd my-app && npm init -y && npm pkg set type=module
-V=0.1.0                                    # the release you want
+V=0.1.1                                    # the release you want
 BASE=https://github.com/OpenVTC/vta-developer-kit/releases/download/kit-v$V
 npm install $BASE/vta-developer-kit-interface-$V.tgz $BASE/vta-developer-kit-hcp-$V.tgz \
-  $BASE/vta-developer-kit-signin-$V.tgz @openvtc/vti-didcomm-js@0.18.0 openid-client@6.9.1
+  $BASE/vta-developer-kit-signin-$V.tgz @openvtc/vti-didcomm-js@0.19.1 openid-client@6.9.1
 for f in try.mjs hcp.mjs signin.mjs oidc.mjs; do curl -fLO $BASE/$f; done
 ```
 
@@ -166,7 +166,7 @@ Then, in your application, install them from that folder (they refer to each oth
 
 ```sh
 K=<the clone>/kit-packages
-npm install $K/*.tgz @openvtc/vti-didcomm-js@0.18.0 openid-client@6.9.1
+npm install $K/*.tgz @openvtc/vti-didcomm-js@0.19.1 openid-client@6.9.1
 cp <the clone>/examples/typescript/*.mjs .
 ```
 

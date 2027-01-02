@@ -37,6 +37,13 @@ const MAX_PROOFS = 8;
 /** The longest key or signature is an ML-DSA-87 signature, 4,627 bytes. Base58 takes quadratic time, so more is not decoded. */
 const MAX_MULTIBASE = 6_500;
 
+/** Most entries of one relationship of a DID document. One listed twice counts twice. */
+const MAX_LISTED_KEYS = 64;
+/** Most of them that may be long, as post-quantum keys are. */
+const MAX_LONG_KEYS = 8;
+/** A multikey of more characters is long. An Ed25519 key has 48. */
+const LONG_KEY_CHARS = 200;
+
 /** Multibase base58btc (`z`) or base64url without padding (`u`), the two that proofs and keys use. */
 function decodeMultibase(text: string): Uint8Array {
   if (text.length > MAX_MULTIBASE) throw new Error("too long");
@@ -113,13 +120,13 @@ export async function verifyProof(doc: Doc, expectedIssuer: string, resolve: (di
   if (!proofs.every((p) => isCurrent(p, now()))) return false;
   try {
     const document = await resolve(expectedIssuer);
-    if (!requiredSuites(document, purpose).every((s) => suites.has(s))) return false;
     const { proof: _p, ...body } = doc;
     const bodyBytes = canonicalBytes(body);
-    return proofs.every((proof) => {
+    const valid = proofs.every((proof) => {
       const method = methodIn(document, proof.verificationMethod, purpose);
       return method !== null && signatureVerifies(bodyBytes, proof, method);
     });
+    return valid && requiredSuites(document, purpose).every((s) => suites.has(s));
   } catch {
     return false;
   }
@@ -128,11 +135,23 @@ export async function verifyProof(doc: Doc, expectedIssuer: string, resolve: (di
 /**
  * The suites an issuer that declares the `pq` posture must sign with: each one it lists a key for under `purpose`
  * (`vta/dids/_shared/0.5` §21, SPEC §4.7.4 "published-algorithm rule"). Without it, removing the ML-DSA proof goes unnoticed.
+ *
+ * Throws for more than `MAX_LISTED_KEYS` keys or `MAX_LONG_KEYS` long ones, before any is decoded, and for an ML-DSA key in a JWK,
+ * which the kit does not read.
  */
 function requiredSuites(document: DidDocument, purpose: Purpose): string[] {
   if (document.cryptoPosture !== "pq") return [];
-  const methods = (document[purpose] ?? []).map((e) => methodIn(document, absolute(document.id ?? "", typeof e === "string" ? e : (e as { id?: unknown } | null)?.id), purpose));
-  return [...SUITES].filter(([, suite]) => methods.some((m) => m && keyOf(m, suite))).map(([name]) => name);
+  const ids = (document[purpose] ?? []).map((e) => absolute(document.id ?? "", typeof e === "string" ? e : (e as { id?: unknown } | null)?.id));
+  if (ids.length > MAX_LISTED_KEYS) throw new Error(`more than ${MAX_LISTED_KEYS} keys`);
+  const methods = ids.map((id) => methodIn(document, id, purpose));
+  const isLong = (mb: unknown) => typeof mb === "string" && mb.length > LONG_KEY_CHARS;
+  if (methods.filter((m) => isLong(m?.["publicKeyMultibase"])).length > MAX_LONG_KEYS) throw new Error(`more than ${MAX_LONG_KEYS} keys of over ${LONG_KEY_CHARS} characters`);
+  const keys = methods.map((method) => {
+    if ((method?.["publicKeyJwk"] as { kty?: unknown } | undefined)?.kty === "AKP") throw new Error("an ML-DSA key in a JWK");
+    const mb = method?.["publicKeyMultibase"];
+    return typeof mb === "string" ? decodeMultibase(mb) : null;
+  });
+  return [...SUITES].filter(([, { codec }]) => keys.some((k) => k && codec.every((b, i) => k[i] === b))).map(([name]) => name);
 }
 
 /** Whether the signature of `proof` over `body` (canonical, without its `proof`) verifies with the key of `method`. */

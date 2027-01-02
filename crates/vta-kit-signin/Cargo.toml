@@ -20,12 +20,12 @@ vta-crypto = ["dep:vta-sdk"]
 
 [dependencies]
 # Git dependencies on one commit of VTI `main`, moved together with scripts/pin-vti.sh (docs/VTI-DEPENDENCIES.md).
-vti-oob-server = { git = "https://github.com/OpenVTC/verifiable-trust-infrastructure", rev = "ffca43e06f47a39f32f93de7fe4df023c1592711" }
-vti-common = { git = "https://github.com/OpenVTC/verifiable-trust-infrastructure", rev = "ffca43e06f47a39f32f93de7fe4df023c1592711" }
-vti-trust-task-server = { git = "https://github.com/OpenVTC/verifiable-trust-infrastructure", rev = "ffca43e06f47a39f32f93de7fe4df023c1592711" }
-vti-specs-core = { git = "https://github.com/OpenVTC/verifiable-trust-infrastructure", rev = "ffca43e06f47a39f32f93de7fe4df023c1592711" }
-trust-tasks-rs = { version = "0.48", default-features = false, features = ["validate"] }
-vta-sdk = { git = "https://github.com/OpenVTC/verifiable-trust-infrastructure", rev = "ffca43e06f47a39f32f93de7fe4df023c1592711", default-features = false, features = ["proof-verify", "client"], optional = true }
+vti-oob-server = { git = "https://github.com/OpenVTC/verifiable-trust-infrastructure", rev = "1f9419ce6c01fcf1c1294799f3cb598bb4ce08e0" }
+vti-common = { git = "https://github.com/OpenVTC/verifiable-trust-infrastructure", rev = "1f9419ce6c01fcf1c1294799f3cb598bb4ce08e0" }
+vti-trust-task-server = { git = "https://github.com/OpenVTC/verifiable-trust-infrastructure", rev = "1f9419ce6c01fcf1c1294799f3cb598bb4ce08e0" }
+vti-specs-core = { git = "https://github.com/OpenVTC/verifiable-trust-infrastructure", rev = "1f9419ce6c01fcf1c1294799f3cb598bb4ce08e0" }
+trust-tasks-rs = { version = "0.49.4", default-features = false, features = ["validate"] }
+vta-sdk = { git = "https://github.com/OpenVTC/verifiable-trust-infrastructure", rev = "1f9419ce6c01fcf1c1294799f3cb598bb4ce08e0", default-features = false, features = ["proof-verify", "client"], optional = true }
 
 async-trait = "0.1"
 axum = "0.8"
