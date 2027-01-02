@@ -9,13 +9,26 @@ job) needs no VTI checkout.
 | `crates/vta-kit-signin` (step 7, Rust sign-in) | the inbound-cookie change on `vti-oob-server`'s `HttpContext` (`with_cookies`, `cookie`), from the OIDC work (VTI PR #3389) | `vti-oob-server`, `vti-common`, `vti-trust-task-server`, `vti-specs-core`, `vta-sdk` (features `proof-verify`, `client`) |
 | `modules/connect-service` (step 13) | `vta-hcp-client` with persistent grants and the `test-support` feature (native HCP client, VTI PR #3390 and its follow-ups) | `vta-hcp-client` |
 
-## Current pin (2026-12-30)
+## Current pin (2027-01-02)
 
-Both crates are pinned to VTI `main` commit `ffca43e06f47a39f32f93de7fe4df023c1592711` (#3623), at
+Both crates are pinned to VTI `main` commit `1f9419ce6c01fcf1c1294799f3cb598bb4ce08e0` (#3663, the release of 2 January 2027), at
 `https://github.com/OpenVTC/verifiable-trust-infrastructure`. `crates/vta-kit-signin/Cargo.toml` and
 `modules/connect-service/Cargo.toml` name that URL and commit, so cargo fetches it: no local VTI checkout is needed.
 
-What changed for the kit since the previous pin (`0f56ced49`, #3604, 15 commits earlier):
+What changed for the kit since the previous pin (`ffca43e06`, #3623, 69 commits earlier):
+
+- **A reply counts only when the VTA signed it** (#3660, #3690). `vta-hcp-client` checks the proof on every reply, refusals
+  included; one without the VTA's proof fails that call and changes nothing. When the VTA's key could not be looked up, the error
+  is the new `HcpError::NotChecked`. The connect service reads it as `unreachable`, as it reads no answer: what was asked may have
+  been done. Its fake VTA signs its replies now.
+- **Keys, signatures and lists of keys have a maximum length** (#3710), in the sign-in crate and in the client.
+- **A report of sharing that is sent again counts once** (#3690): the client sends it with an idempotency key made from the report.
+- VTI answers errors as `trust-task-error/0.7`. The kit reads an error in any version.
+
+The lock files take the versions VTI itself is released with, among them `affinidi-messaging-sdk` 0.63, `affinidi-tdk` 0.65 and
+`trust-tasks-rs` 0.49. `rust-toolchain.toml` follows VTI's, 1.101.0.
+
+The pin before that, `ffca43e06`, moved from `0f56ced49` (#3604, 15 commits earlier):
 
 - **A renewal refused only for now keeps the grant** (#3623). Up to the previous pin, `vta-hcp-client` ended a kept grant and
   deleted its sealed record on any refusal of a renewal, `unavailable` included. Now only a final refusal (the grant revoked,
@@ -29,7 +42,7 @@ The lock files also take `affinidi-did-resolver-cache-sdk` 0.11.8, `affinidi-did
 
 #3623's own `CI` run on `main` was cancelled by the next push; its pull request's `CI` run passed.
 
-The pin before that, `0f56ced49`, moved from `30c92508b` (#3449, 114 commits earlier):
+Before that, `0f56ced49` moved from `30c92508b` (#3449, 114 commits earlier):
 
 - **A signed document is its `issuer`'s, or it is refused** (VTI `683d8a102`). VTI's `verify_received_proof` returns whoever
   signed, as it always has, and leaves the comparison with `issuer` to its caller; the new `verify_received_issuer` makes it.

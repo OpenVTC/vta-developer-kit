@@ -347,7 +347,7 @@ impl FakeVta {
 
     // ── What the client sends ───────────────────────────────────────────────
 
-    fn sign_reply(&self, request: &Value, payload: Value, typ: String) -> Value {
+    fn reply_of(&self, request: &Value, payload: Value, typ: String) -> Value {
         json!({
             "id": format!("urn:uuid:{}", uuid::Uuid::new_v4()),
             "type": typ,
@@ -361,7 +361,7 @@ impl FakeVta {
 
     fn reply(&self, request: &Value, payload: Value) -> Value {
         let typ = format!("{}#response", request["type"].as_str().unwrap_or_default());
-        self.sign_reply(request, payload, typ)
+        self.reply_of(request, payload, typ)
     }
 
     fn refuse(&self, request: &Value, code: &str, details: Option<Value>) -> Value {
@@ -374,11 +374,11 @@ impl FakeVta {
         if let Some(d) = details {
             p["details"] = d;
         }
-        self.sign_reply(request, p, ERROR_TYPE.into())
+        self.reply_of(request, p, ERROR_TYPE.into())
     }
 
     fn next_step(&self, request: &Value) -> Value {
-        self.sign_reply(
+        self.reply_of(
             request,
             json!({
                 "expects": [{ "typeUri": format!("{REQUEST}#request"),
@@ -391,8 +391,21 @@ impl FakeVta {
         )
     }
 
+    /// The signed answer to one document from the client: the client uses a reply only when the VTA signed it. `None` when
+    /// the VTA is not reachable.
+    pub async fn answer(&self, doc: &Value) -> Result<Option<Value>, String> {
+        let Some(reply) = self.handle(doc) else {
+            return Ok(None);
+        };
+        let mut reply: trust_tasks_rs::TrustTask<Value> = serde_json::from_value(reply).map_err(|e| e.to_string())?;
+        sign_in_place_with(&mut reply, &self.key)
+            .await
+            .map_err(|e| e.to_string())?;
+        serde_json::to_value(&reply).map(Some).map_err(|e| e.to_string())
+    }
+
     /// Handle one document from the client. `None` when the VTA is not reachable.
-    pub fn handle(&self, doc: &Value) -> Option<Value> {
+    fn handle(&self, doc: &Value) -> Option<Value> {
         if !self.reachable() {
             return None;
         }

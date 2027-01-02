@@ -34,7 +34,11 @@ fn down() -> Reply {
 }
 
 async fn exchange(State(v): Vta, axum::Json(doc): axum::Json<Value>) -> Reply {
-    v.handle(&doc).map_or_else(down, ok)
+    match v.answer(&doc).await {
+        Ok(Some(reply)) => ok(reply),
+        Ok(None) => down(),
+        Err(why) => bad(&why),
+    }
 }
 
 async fn send(State(v): Vta, axum::Json(doc): axum::Json<Value>) -> Reply {
