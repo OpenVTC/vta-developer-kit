@@ -387,9 +387,25 @@ bring rp-sdk up to the served versions and depend on it, with the fallback that 
 serve them (above), and there was no rp-sdk checkout on the build machine, so changing it is not possible here and is blocked on the
 `rp-sdk-js` maintainers, as the plan's "Blocked on whom" table says. So the fallback is taken for the state machine (`host.ts`,
 `records.ts`, `wire.ts`) and rp-sdk is used for what does not depend on the versions (list above). rp-sdk is pinned exactly
-(`0.4.0`). `test/web.test.ts` fails the day rp-sdk's `OOB_TYPES` stops being 0.1: that is the signal to adopt its service and
-drop `host.ts`'s machine. Fallback: depend on a fork of rp-sdk that serves 0.2/0.3. The lock-in is small: the host's
+(0.4.1 now). `test/web.test.ts` fixes the versions the kit serves, and fails the day rp-sdk serves one of them. Fallback: depend on
+a fork of rp-sdk that serves 0.2/0.3. The lock-in is small: the host's
 records and stores are the kit's own interfaces, so replacing the machine does not change a service's code.
+
+**S9-1a. Two exchanges, and who can sign in with which** (read on 2 January 2027). The kit's TypeScript host serves the first one only:
+`claim/0.2`, `prove/0.3`, `respond/0.3` with `grant/0.3`, the grant signed for `assertionMethod`. In the second one (`claim/0.4`,
+`prove/0.6`, `respond/0.5` with `grant/0.5`) it is signed for `authentication`. The Rust crate serves both, through `vti-oob-server`.
+
+| Wallet | Kit's TypeScript host | Rust crate | rp-sdk main (after 0.4.1, second exchange only) |
+|---|---|---|---|
+| 0.2.0 (VTI-Fig), first exchange only | yes | yes | no |
+| 0.3.0 and 0.3.1, identity at key level 1 | yes | yes | yes: refused first, then the wallet claims again in the second exchange |
+| 0.3.0 and 0.3.1, identity at key level 2 or 3 | **no**: refused as `unsupportedType` | yes | yes |
+
+Raising the rp-sdk pin changes nothing in this: the kit takes only the proof, DID document, trigger link and QR helpers from it, and
+all tests of `packages/signin` pass with rp-sdk main too. Replacing `host.ts`'s machine with rp-sdk's service would shut out
+wallet 0.2.0, and the page would have to move to `request/0.3` and `redeem/0.7`. So the kit keeps its host; the next step is to
+serve the second exchange beside the first, as the Rust crate does. Not run: a wallet against either host; the table is by reading the
+wallet's releases, and by the tests for the refusal.
 
 **S9-2. The receive pipeline is the kit's own (`door.ts`), not `vti-trust-task-server`'s spine.** Order: the binding refusal for a
 `request`, type served, signer an Ed25519 `did:key` (`keyUnsupported`), recipient, freshness (`issuedAt` required, at most ten minutes

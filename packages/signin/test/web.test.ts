@@ -4,6 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { OOB_TYPES, buildTriggerLink, jcsCanonicalize } from "@openvtc/rp-sdk";
 import { TYPES } from "../src/index.js";
+import { OOB_BASE } from "../src/wire.js";
 // @ts-expect-error plain JavaScript, no declarations
 import { jcsCanonicalize as webJcs, triggerLink as webLink, OOB_TYPES as WEB_TYPES } from "../../web/signin.js";
 
@@ -42,10 +43,9 @@ test("the trigger link is the text the Rust service's QR carries, from the page 
   );
 });
 
-test("rp-sdk 0.4.0 serves auth/oob 0.1, so the kit's host carries its own state machine (S9-1)", () => {
-  // If this fails, rp-sdk has moved to the served versions: adopt its OobSignInService (plan step 9) and drop host.ts's.
-  assert.match(OOB_TYPES.request, /\/request\/0\.1$/);
-  assert.match(TYPES.request, /\/request\/0\.2$/);
-  assert.match(TYPES.prove, /\/prove\/0\.3$/);
-  assert.match(TYPES.redeem, /\/redeem\/0\.2$/);
+test("the kit's host serves versions of its own, whatever rp-sdk speaks (S9-1)", () => {
+  const versions = Object.fromEntries(Object.entries(TYPES).map(([task, uri]) => [task, uri.slice(`${OOB_BASE}/${task}/`.length)]));
+  assert.deepEqual(versions, { request: "0.2", claim: "0.2", prove: "0.3", identify: "0.1", respond: "0.3", grant: "0.3", redeem: "0.2", cancel: "0.1" });
+  // rp-sdk speaks another exchange (0.1 to 0.4.1, `claim/0.4` and up after it). If this fails, its service may replace host.ts's.
+  for (const task of ["request", "claim", "prove", "respond", "grant", "redeem"] as const) assert.notEqual(OOB_TYPES[task], TYPES[task], task);
 });
