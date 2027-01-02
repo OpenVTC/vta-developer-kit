@@ -3,8 +3,8 @@
  *
  * One version of each task is served, the ones `vti-oob-server` serves (`crates/vta-kit-signin` is built on it): `request/0.2`,
  * `claim/0.2`, `prove/0.3`, `respond/0.3` carrying a `grant/0.3`, `redeem/0.2`, and `identify/0.1` and `cancel/0.1`. Every instant
- * on these is an RFC 3339 `...At` member. `@openvtc/rp-sdk` 0.4.0 serves 0.1 of each with integer epoch seconds, so the state
- * machine here is the kit's own (docs/assumptions.md, S9-1); the rest of the rp-sdk is used.
+ * on these is an RFC 3339 `...At` member. `@openvtc/rp-sdk` serves other versions (0.1 of each to 0.4.1, `claim/0.4` and up after
+ * it), so the state machine here is the kit's own (docs/assumptions.md, S9-1); the rest of the rp-sdk is used.
  */
 import { sha256 } from "@noble/hashes/sha2.js";
 import { base58 } from "@scure/base";

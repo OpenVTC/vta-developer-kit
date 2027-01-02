@@ -273,6 +273,12 @@ test("a tampered, misaddressed, stale or replayed document is refused before the
 
   assert.equal(json(await call(door, "POST", "/v1/trust-tasks", jar, { ...doc, type: "https://trusttasks.org/spec/other/1.0" })).payload.code, "unsupportedType");
 
+  // The exchange a wallet identity with separate keys per role signs in with is not served (S9-1a). The wallet knows this code.
+  for (const task of ["claim/0.4", "prove/0.6", "respond/0.5"]) {
+    const other = { ...doc, type: `https://trusttasks.org/spec/auth/oob/${task}` };
+    assert.equal(json(await call(door, "POST", "/v1/trust-tasks", jar, other)).payload.code, "unsupportedType", task);
+  }
+
   const ok = await call(door, "POST", "/v1/trust-tasks", jar, doc);
   assert.equal(ok.status, 200, String(ok.body));
   // The same document again (a second page load for a fresh cookie): its id was claimed.

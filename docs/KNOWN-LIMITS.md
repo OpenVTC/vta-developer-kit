@@ -29,6 +29,12 @@ as the first level-2 run on mediator 0.57.0).
   (bounded, 450 s) for the VTA's reply.
 - Mediator v0.71.1 does not show this: it re-resolves the DID when it sees an unknown sender key. If you can, run v0.71.1.
 
+## Sign-in with the wallet (`packages/signin`)
+
+- **An identity at key level 2 or 3 cannot sign in to the TypeScript host.** It serves the older of the wallet's two sign-in
+  exchanges only (`docs/assumptions.md`, S9-1a), and refuses the other with `unsupportedType`. An identity at level 1 signs in. The Rust
+  crate (`crates/vta-kit-signin`) serves both.
+
 ## Sign-in (OIDC provider in VTI, `vti-oidc-provider`)
 
 - **No logout endpoint.** The provider has no `end_session_endpoint`. RP-initiated logout (OIDC RP-Initiated Logout 1.0) is a
