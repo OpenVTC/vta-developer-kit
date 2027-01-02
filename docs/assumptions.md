@@ -157,11 +157,12 @@ with `not-connected` (reason `denied`), and later calls with the latter. `reques
 and leaves no connection behind, but for a `permissionDenied` (S4-2). Reason: a request that can never succeed must not look
 open for good, and the interface has a code for each side, so none is added; `denied` already covers a provider's refusal that is
 not the person's (S4-2). `modules/connect-service` reads refusals the same way (`tests/refusals.rs`; the Rust
-client has the rule from VTI #3623), with three differences, because the library's errors do not carry more. A passing refusal always
+client has the rule from VTI #3623), with four differences, because the library's errors do not carry more. A passing refusal always
 reads as `subject-unavailable`: `HcpError::PutOff` names a wait, but not whether the VTA or the client chose it. A first request
-refused with a code of its own and `retryable: true` reads as refused for good: `HcpError::Refused` does not carry the mark. And a
+refused with a code of its own and `retryable: true` reads as refused for good: `HcpError::Refused` does not carry the mark. A
 first request refused with `permissionDenied` fails with `not-connected` (reason `denied`) and leaves no connection, where the
-TypeScript client answers an ended one. Fallback: a reason of its own (`refused`).
+TypeScript client answers an ended one. And `details.reason: "denied"` (S4-2) is not seen: `EndReason::Refused` carries only the code,
+so a held request refused with it reads as `declined`. Fallback: a reason of its own (`refused`).
 
 **S4-3. Legs.** TSP is preferred over DIDComm when the VTA advertises both and the host can open it (as `vta-hcp-client`'s
 `choose_leg`); a mediator is a DID (anything else is not routable). The two wires are tested against the fake VTA with the real
