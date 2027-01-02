@@ -244,10 +244,11 @@ fn lib_to_kit(e: &LibError) -> HcpError {
     }
 }
 
-/// How the library's end reason reads in the interface. A refusal of the request is a "no" (`declined`) unless the
-/// caller knows it was the first answer.
+/// How the library's end reason reads in the interface. A held request refused with `permissionDenied` is the person's
+/// "no" (`declined`); with any other code it can never succeed (`denied`).
 fn end_of(reason: &EndReason) -> Ended {
     match reason {
+        EndReason::Refused { code } if !is_permission_denied(code) => Ended::Denied,
         EndReason::Refused { .. } | EndReason::CodeExpired | EndReason::NoPush => Ended::Declined,
         EndReason::RenewalRefused { code } if code.to_lowercase().contains("revoked") => Ended::Revoked,
         EndReason::RenewalRefused { .. } | EndReason::Expired => Ended::Expired,
@@ -256,11 +257,32 @@ fn end_of(reason: &EndReason) -> Ended {
     }
 }
 
-/// The error a VTA's refusal code becomes. The code's last segment decides: `hcp:invalidToken` and
-/// `hcp/grants/request:invalidToken` both read `invalidToken`.
+/// A refusal code's last segment: `hcp:invalidToken` and `hcp/grants/request:invalidToken` both read `invalidToken`.
+fn tail(code: &str) -> &str {
+    code.rsplit([':', '/']).next().unwrap_or(code)
+}
+
+fn is_permission_denied(code: &str) -> bool {
+    tail(code) == "permissionDenied"
+}
+
+/// What the caller reads of a request's refusal that is not the person's, as in the TypeScript client
+/// (`requestRefusal`): `subject-unavailable` when the VTA could not answer, `malformed-request` or `unsupported-version`
+/// where it said that, and `not-connected` (`denied`) for the rest.
+fn request_refusal(code: &str) -> HcpError {
+    if matches!(tail(code), "unavailable" | "internalError" | "indeterminate") {
+        return unavailable();
+    }
+    let error = code_of(code);
+    match error.code {
+        ErrorCode::MalformedRequest | ErrorCode::UnsupportedVersion => error,
+        _ => HcpError::not_connected(Reason::Denied),
+    }
+}
+
+/// The error a VTA's refusal code becomes under a grant.
 fn code_of(code: &str) -> HcpError {
-    let tail = code.rsplit([':', '/']).next().unwrap_or(code);
-    HcpError::new(match tail {
+    HcpError::new(match tail(code) {
         "malformedRequest" => ErrorCode::MalformedRequest,
         "invalidToken" | "grantRevoked" => ErrorCode::InvalidToken,
         "permissionDenied" => ErrorCode::ScopeDenied,
@@ -680,8 +702,12 @@ impl Connector {
             GrantStatus::Ended { reason, .. } => {
                 tracing::debug!(?reason, ?known_end, now, "an ended connection");
                 let how = match reason {
-                    // A held request that is refused later: a "no", unless it was held longer than the hold.
-                    EndReason::Refused { .. } if now.saturating_sub(requested) >= self.hold_ms => Ended::Expired,
+                    // A "no" to a request held longer than the hold is its timeout: the VTA answers both alike.
+                    EndReason::Refused { code }
+                        if is_permission_denied(&code) && now.saturating_sub(requested) >= self.hold_ms =>
+                    {
+                        Ended::Expired
+                    }
                     // A token the VTA refuses after the grant's end ran out; it was not revoked.
                     EndReason::TokenRefused { .. } | EndReason::Unreadable | EndReason::Revoked
                         if known_end.is_some_and(|end| now >= end) =>
@@ -863,7 +889,11 @@ impl Connector {
         } else {
             client.request_access(payload).await
         }
-        .map_err(|e| lib_to_kit(&e))?;
+        .map_err(|e| match &e {
+            // The first answer is a refusal: the provider's policy said no, not the person, or it cannot take the request.
+            LibError::Refused { code, .. } => request_refusal(code),
+            _ => lib_to_kit(&e),
+        })?;
         let id = status.handle().to_owned();
         self.metas.lock().unwrap_or_else(|e| e.into_inner()).insert(
             id.clone(),
@@ -912,12 +942,13 @@ impl Connector {
             // The library resubmits no sooner than the provider's hint, and answers still pending when the next try
             // would pass the wait.
             if let Err(e) = client.wait_for_grant(id, left.min(Duration::from_secs(1))).await {
-                // A refusal on a resubmission ends the request: say how it ended, not what the VTA's code was.
+                // A refusal on a resubmission ends the request: say how it ended. A request the VTA cannot take says why
+                // in the call that learns it; later calls say how it ended.
                 let view = self.describe(id).await?;
-                return Err(if view["state"] == json!("ended") {
-                    self.ended_error(&view)
-                } else {
-                    lib_to_kit(&e)
+                return Err(match &e {
+                    LibError::Refused { code, .. } if !is_permission_denied(code) => request_refusal(code),
+                    _ if view["state"] == json!("ended") => self.ended_error(&view),
+                    _ => lib_to_kit(&e),
                 });
             }
             let view = self.describe(id).await?;

@@ -127,6 +127,7 @@ impl Grant {
 struct Inner {
     reachable: bool,
     fail: Option<String>,
+    fail_request: Option<String>,
     holds: Vec<(String, Hold)>,
     grants: Vec<Grant>,
     entries: Vec<Entry>,
@@ -161,6 +162,7 @@ impl FakeVta {
             inner: Mutex::new(Inner {
                 reachable: true,
                 fail: None,
+                fail_request: None,
                 holds: Vec::new(),
                 grants: Vec::new(),
                 entries: seed_entries(),
@@ -209,6 +211,11 @@ impl FakeVta {
     /// The next request under a grant, a renewal among them, is refused with HCP's `code`, once.
     pub fn fail_next(&self, code: &str) {
         self.lock().fail = Some(code.to_owned());
+    }
+
+    /// The next request for a grant, a held one asked again among them, is refused with `code`, once.
+    pub fn fail_next_request(&self, code: &str) {
+        self.lock().fail_request = Some(code.to_owned());
     }
 
     /// The person's decision on the `index`th request (in the order they arrived).
@@ -411,6 +418,10 @@ impl FakeVta {
         }
         let typ = doc["type"].as_str().unwrap_or_default();
         if typ == REQUEST {
+            let fail = self.lock().fail_request.take();
+            if let Some(code) = fail {
+                return Some(self.refuse(doc, &code, None));
+            }
             return Some(self.request(doc));
         }
         let fail = self.lock().fail.take();

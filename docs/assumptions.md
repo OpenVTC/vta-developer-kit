@@ -156,8 +156,12 @@ waits within its own `timeoutSeconds` and answers `pending` if that is shorter. 
 with `not-connected` (reason `denied`), and later calls with the latter. `requestAccess` tells the two apart with the same codes
 and leaves no connection behind, but for a `permissionDenied` (S4-2). Reason: a request that can never succeed must not look
 open for good, and the interface has a code for each side, so none is added; `denied` already covers a provider's refusal that is
-not the person's (S4-2). The Rust client has the same rule from VTI #3623, which `modules/connect-service`'s pin includes;
-there the passing refusal reads as `subject-unavailable` and the connection stays `pending`. Fallback: a reason of its own (`refused`).
+not the person's (S4-2). `modules/connect-service` reads refusals the same way (`tests/refusals.rs`; the Rust
+client has the rule from VTI #3623), with three differences, because the library's errors do not carry more. A passing refusal always
+reads as `subject-unavailable`: `HcpError::PutOff` names a wait, but not whether the VTA or the client chose it. A first request
+refused with a code of its own and `retryable: true` reads as refused for good: `HcpError::Refused` does not carry the mark. And a
+first request refused with `permissionDenied` fails with `not-connected` (reason `denied`) and leaves no connection, where the
+TypeScript client answers an ended one. Fallback: a reason of its own (`refused`).
 
 **S4-3. Legs.** TSP is preferred over DIDComm when the VTA advertises both and the host can open it (as `vta-hcp-client`'s
 `choose_leg`); a mediator is a DID (anything else is not routable). The two wires are tested against the fake VTA with the real
@@ -728,8 +732,8 @@ step 13:** none is named; a language with no native library has no way in withou
   `request_access_persistent`; a kept grant has no end of its own and its token is renewed by the library. Tested against the
   fake VTA only (its election and renewal are the fake's); not run against a real VTA. **Fallback:** drop the operation.
 - **S13-11 (the target is a VTA the application names).** Neither the connect scan nor one scan is offered, so a "wrong number" cannot
-  arise and `denied` appears only when the VTA refuses a first request. **Fallback:** the connect scan operation on the same
-  routes once a use needs it; the library has `ConnectScan`.
+  arise. `denied` appears when the VTA refuses a first request, or a held one with another code than `permissionDenied` (S4-2a).
+  **Fallback:** the connect scan operation on the same routes once a use needs it; the library has `ConnectScan`.
 - **S13-12 (the module's tests are not in the kit's native CI).** They need the VTI tree (as the Rust sign-in crate's do, S7-1) and
   the `fake-vta` build. The kit CI runs the native tests with `modules/` deleted, and builds and tests the module in a job of its own.
 - **S13-13 (the fake VTA is a test double).** It does not verify the proof on what the service sends. It signs its replies and
