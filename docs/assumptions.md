@@ -387,31 +387,41 @@ bring rp-sdk up to the served versions and depend on it, with the fallback that 
 serve them (above), and there was no rp-sdk checkout on the build machine, so changing it is not possible here and is blocked on the
 `rp-sdk-js` maintainers, as the plan's "Blocked on whom" table says. So the fallback is taken for the state machine (`host.ts`,
 `records.ts`, `wire.ts`) and rp-sdk is used for what does not depend on the versions (list above). rp-sdk is pinned exactly
-(0.4.1 now). `test/web.test.ts` fixes the versions the kit serves, and fails the day rp-sdk serves one of them. Fallback: depend on
+(0.4.1 now). `test/web.test.ts` fixes the versions the kit serves. Fallback: depend on
 a fork of rp-sdk that serves 0.2/0.3. The lock-in is small: the host's
 records and stores are the kit's own interfaces, so replacing the machine does not change a service's code.
 
-**S9-1a. Two exchanges, and who can sign in with which** (read on 2 January 2027). The kit's TypeScript host serves the first one only:
-`claim/0.2`, `prove/0.3`, `respond/0.3` with `grant/0.3`, the grant signed for `assertionMethod`. In the second one (`claim/0.4`,
-`prove/0.6`, `respond/0.5` with `grant/0.5`) it is signed for `authentication`. The Rust crate serves both, through `vti-oob-server`.
+**S9-1a. Two exchanges, and who can sign in with which** (read on 2 January 2027). The wallet's tasks are served in two exchanges, by
+the TypeScript host and by the Rust crate, through `vti-oob-server`:
 
-| Wallet | Kit's TypeScript host | Rust crate | rp-sdk main (after 0.4.1, second exchange only) |
-|---|---|---|---|
-| 0.2.0 (VTI-Fig), first exchange only | yes | yes | no |
-| 0.3.0 and 0.3.1, identity at key level 1 | yes | yes | yes: refused first, then the wallet claims again in the second exchange |
-| 0.3.0 and 0.3.1, identity at key level 2 or 3 | **no**: refused as `unsupportedType` | yes | yes |
+| Exchange | Tasks | The service's steps and the grant are signed for |
+|---|---|---|
+| `attested` | `claim/0.2`, `prove/0.3`, `respond/0.3` with `grant/0.3` | `assertionMethod` |
+| `operational` | `claim/0.4`, `prove/0.6`, `respond/0.5` with `grant/0.5` | `authentication` |
+
+The exchange is fixed at the claim, and kept with the request (`OobRequest.exchange`). A grant by an identity that separates its keys by
+role is accepted only from its `operational` key, in either exchange (VTI-KEY-234, `src/approver.ts`).
+
+| Wallet | Kit, TypeScript and Rust | rp-sdk main (after 0.4.1, second exchange only) |
+|---|---|---|
+| 0.2.0 (VTI-Fig), identity at key level 1 | yes, in the first | no |
+| 0.3.0 and 0.3.1, identity at key level 1 | yes, in the first | yes: refused first, then the wallet claims again in the second exchange |
+| 0.3.0 and 0.3.1, identity at key level 2 or 3 | yes, in the second | yes |
+
+Wallet 0.2.0 knows only the first exchange, so an identity at key level 2 or 3 cannot sign in with it anywhere. Differences from the
+Rust crate: `respond/0.4` with `grant/0.4` and `redeem/0.7` are not served here; no released wallet sends the former, and the page uses
+`redeem/0.2`. Tests: `test/exchanges.test.ts`, and the shared cases in both exchanges. The protocol code of wallets 0.2.0 and 0.3.1 was
+also run against the TypeScript host by hand, with a stand-in for the VTA that signs; no wallet was run in a browser.
 
 Raising the rp-sdk pin changes nothing in this: the kit takes only the proof, DID document, trigger link and QR helpers from it, and
 all tests of `packages/signin` pass with rp-sdk main too. Replacing `host.ts`'s machine with rp-sdk's service would shut out
-wallet 0.2.0, and the page would have to move to `request/0.3` and `redeem/0.7`. So the kit keeps its host; the next step is to
-serve the second exchange beside the first, as the Rust crate does. Not run: a wallet against either host; the table is by reading the
-wallet's releases, and by the tests for the refusal.
+wallet 0.2.0, and the page would have to move to `request/0.3` and `redeem/0.7`. So the kit keeps its host.
 
 **S9-2. The receive pipeline is the kit's own (`door.ts`), not `vti-trust-task-server`'s spine.** Order: the binding refusal for a
 `request`, type served, signer an Ed25519 `did:key` (`keyUnsupported`), recipient, freshness (`issuedAt` required, at most ten minutes
 old plus one minute of skew, a stated `expiresAt` honoured), proof present, proof verifies for `authentication` and is the
 issuer's, the document id not seen before (`idConflict`, 409), then dispatch. A carried document (`identify`, `grant`) gets the same
-checks in `host.ts`, with its proof for `authentication` or `assertionMethod`. Payloads are checked for the members the host reads,
+checks in `host.ts`, with its proof for the purpose its version names (S9-1a). Payloads are checked for the members the host reads,
 not against the generated JSON Schemas as the Rust types do. Fallback: validate against the bundles in `vti-specs-core/trust-tasks/auth/oob/`
 with ajv (`packages/hcp` already uses it). Not run: a schema-invalid payload with a valid proof gets a `malformedRequest` or is
 read as the nearest valid form in some cases; it never gets a session, because every state change re-checks the record.

@@ -25,5 +25,5 @@ export { BIND_COOKIE, SESSION_COOKIE, cookieValue as cookieValueOf, clearCookie,
 export { HttpContext } from "./http.js";
 export { didDocument, PORTAL_PATH, TRUST_TASK_BASE_PATH } from "./didDocument.js";
 export { DEFAULT_PATHS, type Paths } from "./page.js";
-export { TYPES, TRUST_TASK_ERROR_TYPE } from "./wire.js";
-export type { Json } from "./wire.js";
+export { OPERATIONAL_TYPES, TYPES, TRUST_TASK_ERROR_TYPE } from "./wire.js";
+export type { Exchange, Json } from "./wire.js";

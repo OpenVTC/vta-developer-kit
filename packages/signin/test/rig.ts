@@ -11,6 +11,7 @@ import {
   type Json,
 } from "../src/index.js";
 import { DocBuilder, TrustingCrypto } from "../src/testing.js";
+import type { Exchange } from "../src/wire.js";
 
 export const SERVICE = "did:webvh:scidsvc:signin.example.org";
 export const ORIGIN = "https://signin.example.org";
@@ -25,7 +26,7 @@ export interface Rig {
   build: DocBuilder;
 }
 
-export function makeRig(opts: { policy?: Policy; crypto?: Crypto; redeemHoldMs?: number } = {}): Rig {
+export function makeRig(opts: { policy?: Policy; crypto?: Crypto; redeemHoldMs?: number; exchange?: Exchange } = {}): Rig {
   const requests = new MemoryRequestStore();
   const store = new MemoryStore();
   const accepted = new MemoryAcceptedIds();
@@ -38,7 +39,7 @@ export function makeRig(opts: { policy?: Policy; crypto?: Crypto; redeemHoldMs?:
     ...(opts.policy ? { policy: opts.policy } : {}),
     redeemHoldMs: opts.redeemHoldMs ?? 200,
   });
-  return { host, requests, store, accepted, build: new DocBuilder(SERVICE) };
+  return { host, requests, store, accepted, build: new DocBuilder(SERVICE, undefined, opts.exchange) };
 }
 
 /** One document through the handlers (not the door), over HTTPS from `ip`, carrying `cookies` (a `Cookie` header value). */

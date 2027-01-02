@@ -1,9 +1,9 @@
 /**
  * The `auth/oob` wire the kit serves, and the helpers every part uses.
  *
- * One version of each task is served, the ones `vti-oob-server` serves (`crates/vta-kit-signin` is built on it): `request/0.2`,
- * `claim/0.2`, `prove/0.3`, `respond/0.3` carrying a `grant/0.3`, `redeem/0.2`, and `identify/0.1` and `cancel/0.1`. Every instant
- * on these is an RFC 3339 `...At` member. `@openvtc/rp-sdk` serves other versions (0.1 of each to 0.4.1, `claim/0.4` and up after
+ * The page's tasks are served in one version: `request/0.2`, `redeem/0.2` and `cancel/0.1`. The wallet's are served in two
+ * exchanges, as `vti-oob-server` does (`crates/vta-kit-signin` is built on it): see `EXCHANGES`. Every instant on these is an
+ * RFC 3339 `...At` member. `@openvtc/rp-sdk` serves other versions (0.1 of each to 0.4.1, `claim/0.4` and up after
  * it), so the state machine here is the kit's own (docs/assumptions.md, S9-1); the rest of the rp-sdk is used.
  */
 import { sha256 } from "@noble/hashes/sha2.js";
@@ -25,8 +25,39 @@ export const TYPES = {
   cancel: `${OOB_BASE}/cancel/0.1`,
 } as const;
 
-/** The six types a wallet or the page sends. */
-export const SERVED: readonly string[] = [TYPES.request, TYPES.claim, TYPES.prove, TYPES.respond, TYPES.redeem, TYPES.cancel];
+/**
+ * The wallet's tasks in the second exchange, for an identity that separates its keys by role (key level 2 or 3): it has no key that
+ * may sign a `grant/0.3`.
+ */
+export const OPERATIONAL_TYPES = {
+  claim: `${OOB_BASE}/claim/0.4`,
+  prove: `${OOB_BASE}/prove/0.6`,
+  identify: `${OOB_BASE}/identify/0.2`,
+  respond: `${OOB_BASE}/respond/0.5`,
+  grant: `${OOB_BASE}/grant/0.5`,
+} as const;
+
+/** The exchange of a request is fixed at its `claim`. */
+export type Exchange = "attested" | "operational";
+
+/** Each exchange's types, and what the service's steps and the wallet's grant are signed for in it. */
+export const EXCHANGES = {
+  attested: { types: TYPES, proofPurpose: "assertionMethod" },
+  operational: { types: OPERATIONAL_TYPES, proofPurpose: "authentication" },
+} as const;
+
+/** The types a wallet or the page sends. */
+export const SERVED: readonly string[] = [
+  TYPES.request,
+  TYPES.claim,
+  TYPES.prove,
+  TYPES.respond,
+  TYPES.redeem,
+  TYPES.cancel,
+  OPERATIONAL_TYPES.claim,
+  OPERATIONAL_TYPES.prove,
+  OPERATIONAL_TYPES.respond,
+];
 
 export type Task = "request" | "claim" | "prove" | "respond" | "redeem" | "cancel";
 

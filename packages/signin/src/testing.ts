@@ -2,7 +2,7 @@
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { attachEddsaJcsProof, ed25519DidKey, isoSeconds } from "@openvtc/rp-sdk";
 import type { Crypto } from "./crypto.js";
-import { TYPES, contextDigest, newUuidUrn, rfc3339, type Json } from "./wire.js";
+import { EXCHANGES, TYPES, contextDigest, newUuidUrn, rfc3339, type Exchange, type Json } from "./wire.js";
 
 /** An Ed25519 key a test holds: a browser's `K_b`, a wallet's `K_a`, or a persona. */
 export interface TestKey {
@@ -48,8 +48,8 @@ export class TrustingCrypto implements Crypto {
   async verifyAuthentication(received: Json): Promise<string> {
     return signedFor(received, "authentication");
   }
-  async verifyAssertion(received: Json): Promise<string> {
-    return signedFor(received, "assertionMethod");
+  async verifyGrant(received: Json, typeUri: string): Promise<string> {
+    return signedFor(received, typeUri === EXCHANGES.operational.types.grant ? "authentication" : "assertionMethod");
   }
 }
 
@@ -58,11 +58,12 @@ function signedFor(received: Json, purpose: string): string {
   return String(received.issuer ?? "");
 }
 
-/** Builds documents addressed to `service`. With `signer`, they carry real proofs; without, a fake one. */
+/** Builds documents addressed to `service`, those of a wallet in `exchange`. With `signer`, they carry real proofs; without, a fake one. */
 export class DocBuilder {
   constructor(
     readonly service: string,
     readonly now: () => number = () => Math.floor(Date.now() / 1000),
+    readonly exchange: Exchange = "attested",
   ) {}
 
   async doc(
@@ -75,7 +76,7 @@ export class DocBuilder {
     const purpose = opts.purpose ?? "authentication";
     const d: Json = {
       id: newUuidUrn(),
-      type: TYPES[task],
+      type: { ...TYPES, ...EXCHANGES[this.exchange].types }[task],
       issuer: did,
       recipient: this.service,
       issuedAt: rfc3339(this.now()),
@@ -97,7 +98,7 @@ export class DocBuilder {
     return this.doc(who, "identify", { requestId, approverKey, enteredNumber: number }, { real });
   }
 
-  /** A grant over `step2`, signed for `assertionMethod`. */
+  /** A grant over `step2`, signed as its version requires. */
   grant(
     who: TestKey | string,
     p: { requestId: string; decision?: "approve" | "decline"; sessionKey: string; approverKey: string; origin: string; step2: Json; sessionEndsAt: number },
@@ -108,6 +109,7 @@ export class DocBuilder {
       "grant",
       {
         requestId: p.requestId,
+        ...(this.exchange === "operational" ? { purpose: "login" } : {}),
         decision: p.decision ?? "approve",
         sessionKey: p.sessionKey,
         approverKey: p.approverKey,
@@ -115,7 +117,7 @@ export class DocBuilder {
         contextDigest: contextDigest(p.step2),
         sessionEndsAt: rfc3339(p.sessionEndsAt),
       },
-      { purpose: "assertionMethod", real },
+      { purpose: EXCHANGES[this.exchange].proofPurpose, real },
     );
   }
 }
