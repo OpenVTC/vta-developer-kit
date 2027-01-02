@@ -2,8 +2,8 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { OOB_TYPES, buildTriggerLink, jcsCanonicalize } from "@openvtc/rp-sdk";
-import { TYPES } from "../src/index.js";
+import { buildTriggerLink, jcsCanonicalize } from "@openvtc/rp-sdk";
+import { OPERATIONAL_TYPES, TYPES } from "../src/index.js";
 import { OOB_BASE } from "../src/wire.js";
 // @ts-expect-error plain JavaScript, no declarations
 import { jcsCanonicalize as webJcs, triggerLink as webLink, OOB_TYPES as WEB_TYPES } from "../../web/signin.js";
@@ -44,8 +44,7 @@ test("the trigger link is the text the Rust service's QR carries, from the page 
 });
 
 test("the kit's host serves versions of its own, whatever rp-sdk speaks (S9-1)", () => {
-  const versions = Object.fromEntries(Object.entries(TYPES).map(([task, uri]) => [task, uri.slice(`${OOB_BASE}/${task}/`.length)]));
-  assert.deepEqual(versions, { request: "0.2", claim: "0.2", prove: "0.3", identify: "0.1", respond: "0.3", grant: "0.3", redeem: "0.2", cancel: "0.1" });
-  // rp-sdk speaks another exchange (0.1 to 0.4.1, `claim/0.4` and up after it). If this fails, its service may replace host.ts's.
-  for (const task of ["request", "claim", "prove", "respond", "grant", "redeem"] as const) assert.notEqual(OOB_TYPES[task], TYPES[task], task);
+  const versions = (types: Record<string, string>) => Object.fromEntries(Object.entries(types).map(([task, uri]) => [task, uri.slice(`${OOB_BASE}/${task}/`.length)]));
+  assert.deepEqual(versions(TYPES), { request: "0.2", claim: "0.2", prove: "0.3", identify: "0.1", respond: "0.3", grant: "0.3", redeem: "0.2", cancel: "0.1" });
+  assert.deepEqual(versions(OPERATIONAL_TYPES), { claim: "0.4", prove: "0.6", identify: "0.2", respond: "0.5", grant: "0.5" });
 });

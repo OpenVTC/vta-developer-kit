@@ -14,6 +14,7 @@ import {
   type Policy,
 } from "../src/index.js";
 import { keyFromSeed, type TestKey } from "../src/testing.js";
+import type { Exchange } from "../src/wire.js";
 import { ALICE, ORIGIN, SERVICE, bindHeader, makeRig, send, type Rig } from "./rig.js";
 
 const spec = JSON.parse(readFileSync(new URL("../../../../spec/signin/cases.json", import.meta.url), "utf8")) as {
@@ -45,8 +46,8 @@ class Runner {
   results: Record<string, any> = {};
   cookies = new Map<string, string>();
 
-  constructor(policy: string | undefined) {
-    this.rig = makeRig(policyFor(policy) ? { policy: policyFor(policy)! } : {});
+  constructor(policy: string | undefined, exchange: Exchange) {
+    this.rig = makeRig({ exchange, ...(policyFor(policy) ? { policy: policyFor(policy)! } : {}) });
   }
 
   secret(name: string): string {
@@ -243,11 +244,13 @@ class Runner {
   }
 }
 
-for (const c of spec.cases) {
-  test(`cases: ${c.id}`, async () => {
-    const runner = new Runner(c.policy);
-    for (const st of c.steps) await runner.step(st);
-  });
+for (const exchange of ["attested", "operational"] as const) {
+  for (const c of spec.cases) {
+    test(`cases, ${exchange}: ${c.id}`, async () => {
+      const runner = new Runner(c.policy, exchange);
+      for (const st of c.steps) await runner.step(st);
+    });
+  }
 }
 
 test("cases: the binding cookie name is the one the spec names", () => {

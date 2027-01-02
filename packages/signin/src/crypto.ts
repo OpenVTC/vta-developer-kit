@@ -7,18 +7,22 @@ import {
   isoSeconds,
   type DidDocumentResolver,
 } from "@openvtc/rp-sdk";
+import { requireApproverMethod } from "./approver.js";
 import { verifyProofs, type ProofPurpose } from "./proof.js";
-import type { Json } from "./wire.js";
+import { EXCHANGES, type Json } from "./wire.js";
 
 export interface Crypto {
-  /** Sign a step or answer for `assertionMethod`, in place (steps 1 and 2, `respond`, `cancel`). */
+  /** Sign a step or answer of the attested exchange for `assertionMethod`, in place (steps 1 and 2, `respond`, `cancel`). */
   signStep(response: Json): Promise<void>;
-  /** Sign a response document for `authentication`, in place (the door's other responses). */
+  /** Sign a response document for `authentication`, in place (the operational exchange's steps, and the door's other responses). */
   signResponse(response: Json): Promise<void>;
   /** Verify a document's proof, made for `authentication`. Returns the proven signer DID; throws if it does not verify. */
   verifyAuthentication(received: Json): Promise<string>;
-  /** Verify a carried document's proof, made for `assertionMethod`. Returns the proven signer DID; throws if it does not verify. */
-  verifyAssertion(received: Json, typeUri: string): Promise<string>;
+  /**
+   * Verify the proof of a `grant` of the type `typeUri`, made for the purpose that this version names, by a key that may sign the
+   * person's decision (`requireApproverMethod`). Returns the proven signer DID; throws if it does not verify.
+   */
+  verifyGrant(received: Json, typeUri: string): Promise<string>;
 }
 
 export interface RealCryptoOptions {
@@ -28,7 +32,8 @@ export interface RealCryptoOptions {
   seed: Uint8Array;
   /**
    * Resolves the DID documents of personas. Default: `did:key` only.
-   * Return the document whole: without its `cryptoPosture` member, a missing ML-DSA proof is not noticed.
+   * Return the document whole: without its `cryptoPosture` member, a missing ML-DSA proof is not noticed, and without `keyRoles`
+   * and `keyAssurance`, a grant signed with the wrong key.
    */
   resolver?: DidDocumentResolver;
   now?: () => number;
@@ -71,7 +76,9 @@ export class RealCrypto implements Crypto {
   verifyAuthentication(received: Json): Promise<string> {
     return verifyProofs(received, "authentication", this.#resolver, this.#nowMs());
   }
-  verifyAssertion(received: Json, _typeUri: string): Promise<string> {
-    return verifyProofs(received, "assertionMethod", this.#resolver, this.#nowMs());
+  async verifyGrant(received: Json, typeUri: string): Promise<string> {
+    const exchange = Object.values(EXCHANGES).find((e) => e.types.grant === typeUri);
+    if (exchange === undefined || received.type !== typeUri) throw new Error("not a grant of a known version");
+    return verifyProofs(received, exchange.proofPurpose, this.#resolver, this.#nowMs(), requireApproverMethod);
   }
 }

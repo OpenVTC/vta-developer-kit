@@ -31,9 +31,10 @@ as the first level-2 run on mediator 0.57.0).
 
 ## Sign-in with the wallet (`packages/signin`)
 
-- **An identity at key level 2 or 3 cannot sign in to the TypeScript host.** It serves the older of the wallet's two sign-in
-  exchanges only (`docs/assumptions.md`, S9-1a), and refuses the other with `unsupportedType`. An identity at level 1 signs in. The Rust
-  crate (`crates/vta-kit-signin`) serves both.
+- **An identity at key level 2 or 3 needs wallet 0.3.0 or later.** Wallet 0.2.0 knows only the older of the two sign-in exchanges
+  (`docs/assumptions.md`, S9-1a), in which such an identity has no key that may sign.
+- **A resolver you pass to `RealCrypto` must return the DID document whole**, with `keyRoles` and `keyAssurance`. Without them
+  the host cannot tell that an identity separates its keys by role.
 
 ## Sign-in (OIDC provider in VTI, `vti-oidc-provider`)
 

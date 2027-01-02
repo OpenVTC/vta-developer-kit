@@ -1,6 +1,7 @@
 /**
  * Verifies the proof, or the proof set (SPEC §4.7.4), of a document. A person whose VTA holds an Ed25519 and an ML-DSA key sends
- * documents with a proof by each. The rules are those of `packages/hcp/src/proof.ts`; keep the two the same.
+ * documents with a proof by each. The rules are those of `packages/hcp/src/proof.ts`; keep the two the same
+ * (`requireMethod` is only here: only a sign-in has a grant).
  */
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { sha256, sha384, sha512 } from "@noble/hashes/sha2.js";
@@ -49,9 +50,17 @@ const LONG_KEY_CHARS = 200;
  * - The Ed25519 proof must be there.
  * - An issuer whose DID document declares the `pq` posture must also send a proof for each ML-DSA suite it lists a key for.
  *
+ * `requireMethod`, when given, also decides about the key of each proof, and throws for one that may not sign this document.
+ *
  * Returns the proven signer, the document's issuer. Throws if the document is refused.
  */
-export async function verifyProofs(doc: Json, purpose: ProofPurpose, resolver: DidDocumentResolver, nowMs: number): Promise<string> {
+export async function verifyProofs(
+  doc: Json,
+  purpose: ProofPurpose,
+  resolver: DidDocumentResolver,
+  nowMs: number,
+  requireMethod?: (document: DidDocument, methodId: string) => void,
+): Promise<string> {
   const issuer = doc.issuer;
   if (typeof issuer !== "string") throw new Error("no issuer");
   const proofs: Json[] = Array.isArray(doc.proof) ? doc.proof : [doc.proof];
@@ -73,6 +82,7 @@ export async function verifyProofs(doc: Json, purpose: ProofPurpose, resolver: D
   if (document.id !== issuer) throw new Error("the resolved document is another DID's");
   const { proof: _p, ...body } = doc;
   for (const proof of proofs) {
+    requireMethod?.(document, proof.verificationMethod);
     const key = proof.cryptosuite === ED25519 ? await resolveRelationshipKey({ resolveDidDocument: async () => document }, issuer, proof.verificationMethod, purpose) : keyIn(document, proof, purpose);
     if (!signatureVerifies(body, proof, key)) throw new Error("signature does not verify");
   }

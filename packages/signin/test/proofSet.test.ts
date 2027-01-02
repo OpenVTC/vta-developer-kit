@@ -13,6 +13,7 @@ import { RealCrypto, publicKeyMultibase, type Json } from "../src/index.js";
 import { base58Length, decodeBase58 } from "../src/base58.js";
 import { publicKeyOf, signatureVerifies } from "../src/proof.js";
 import { sameDigest } from "../src/wire.js";
+import { TYPES } from "../src/wire.js";
 import { ALICE, SERVICE } from "./rig.js";
 
 const SEED = new Uint8Array(32).fill(3);
@@ -35,7 +36,7 @@ const copy = (v: Json): Json => JSON.parse(JSON.stringify(v));
 const NOW = "2026-12-31T10:00:00Z";
 
 async function signed(proofPurpose: "authentication" | "assertionMethod"): Promise<Json> {
-  const body = { id: "urn:uuid:1", type: "https://trusttasks.org/spec/x/0.1", issuer: ALICE, recipient: SERVICE, payload: { a: 1 } };
+  const body = { id: "urn:uuid:1", type: TYPES.grant, issuer: ALICE, recipient: SERVICE, payload: { a: 1 } };
   const { proof: ed } = (await attachEddsaJcsProof(body, { verificationMethod: ED, sign: (i) => ed25519.sign(i, SEED) }, { proofPurpose, created: NOW })) as Json;
   const { proofValue: _v, ...rest } = ed;
   const config = { ...rest, cryptosuite: "mldsa65-jcs-2024", verificationMethod: ML };
@@ -52,8 +53,8 @@ function crypto(document = DOCUMENT) {
 test("a document with an Ed25519 and an ML-DSA proof is accepted, for either purpose", async () => {
   const { c } = crypto();
   assert.equal(await c.verifyAuthentication(await signed("authentication")), ALICE);
-  assert.equal(await c.verifyAssertion(await signed("assertionMethod"), ""), ALICE);
-  await assert.rejects(c.verifyAssertion(await signed("authentication"), ""));
+  assert.equal(await c.verifyGrant(await signed("assertionMethod"), TYPES.grant), ALICE);
+  await assert.rejects(c.verifyGrant(await signed("authentication"), TYPES.grant));
 });
 
 test("one Ed25519 proof from a signer with two keys is still accepted", async () => {

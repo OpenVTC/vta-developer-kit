@@ -1,5 +1,5 @@
 /** The `auth/oob` request row and the stores the host needs for it. */
-import { ENDED_RETENTION_SECS, type Json } from "./wire.js";
+import { ENDED_RETENTION_SECS, type Exchange, type Json } from "./wire.js";
 
 export type OobState = "pending" | "claimed" | "identified" | "approved" | "consumed" | "declined" | "cancelled" | "expired";
 
@@ -29,6 +29,8 @@ export interface OobRequest {
   identifiedDid: string | null;
   step2Digest: string | null;
   step1: Json | null;
+  /** The exchange it was claimed in. Absent before the claim, and in a row an earlier release wrote: that one is `attested`. */
+  exchange?: Exchange;
   createdAt: number;
   claimDeadline: number;
   decisionDeadline: number | null;

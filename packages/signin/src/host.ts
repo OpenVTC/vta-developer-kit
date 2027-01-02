@@ -24,8 +24,10 @@ import {
   CLAIM_WINDOW_SECS,
   CLOCK_SKEW_SECS,
   DECISION_WINDOW_SECS,
+  EXCHANGES,
   MAX_PENDING_PER_ADDRESS,
   MAX_POLLS_PER_ADDRESS,
+  OPERATIONAL_TYPES,
   SERVED,
   TRUST_TASK_ERROR_TYPE,
   TYPES,
@@ -42,6 +44,7 @@ import {
   sameDigest,
   sameNetwork,
   statusOf,
+  type Exchange,
   type Json,
   type Task,
 } from "./wire.js";
@@ -74,7 +77,7 @@ export type Gate = "known" | "proved" | "decided";
 type Eligibility =
   | { kind: "eligible" }
   | { kind: "refused"; reason: string }
-  | { kind: "refusedTelling"; reason: string; told: string; message: string };
+  | { kind: "refusedTelling"; reason: string; told: string };
 
 /** A wire answer, before the door signs it. */
 export interface Outcome {
@@ -208,11 +211,12 @@ export class OobHost {
     };
   }
 
-  /** Sign a success payload as this service's attestation (`assertionMethod`). */
-  async #attested(doc: Json, payload: Json): Promise<Outcome> {
+  /** A success payload, signed as the steps of `exchange` are. */
+  async #signed(doc: Json, payload: Json, exchange: Exchange): Promise<Outcome> {
     const out = this.#reply(doc, payload);
     try {
-      await this.#crypto.signStep(out.body);
+      if (EXCHANGES[exchange].proofPurpose === "assertionMethod") await this.#crypto.signStep(out.body);
+      else await this.#crypto.signResponse(out.body);
     } catch (e) {
       return this.reject(doc, "internalError", `could not sign: ${(e as Error).message}`);
     }
@@ -232,9 +236,6 @@ export class OobHost {
   /** The one refusal for an identity the service does not accept, a bad signature, a stale or replayed carried document, or a mismatched lock. */
   #notAuthorized(doc: Json, task: Task): Outcome {
     return this.reject(doc, code(task, "notAuthorized"), "this sign-in was not authorised");
-  }
-  #refusedTelling(doc: Json, task: Task, told: string, message: string): Outcome {
-    return this.reject(doc, code(task, "notAuthorized"), message, { reason: told });
   }
 
   // ── Records ─────────────────────────────────────────────────────────────
@@ -303,7 +304,7 @@ export class OobHost {
       return { kind: "refused", reason: (e as Error).message };
     }
     if (gate === "known") return { kind: "refused", reason: "not admitted" };
-    return { kind: "refusedTelling", reason: "not admitted", told: NOT_ADMITTED, message: NOT_ADMITTED_MESSAGE };
+    return { kind: "refusedTelling", reason: "not admitted", told: NOT_ADMITTED };
   }
 
   async #decline(rec: OobRequest, from: OobState, reason: string, starterReason: string | null = null): Promise<void> {
@@ -320,14 +321,17 @@ export class OobHost {
 
   /**
    * A carried, approver-signed document, checked as the door checks an outer one: its type, its recipient, its age, its `id`
-   * not seen before, and a proof by its own issuer made for `purpose`. Returns the reason on failure.
+   * not seen before, and a proof by its own issuer: an `identify` for `authentication`, a `grant` as its version requires.
+   * Returns the reason on failure.
    */
   async #verifyCarried(
     received: Json,
-    expectedType: string,
+    exchange: Exchange,
+    carried: "identify" | "grant",
     issuer: string,
-    purpose: "authentication" | "assertionMethod",
   ): Promise<string | null> {
+    const expectedType = EXCHANGES[exchange].types[carried];
+    const purpose = carried === "identify" ? "authentication" : EXCHANGES[exchange].proofPurpose;
     if (typeof received !== "object" || received === null || received.type !== expectedType) return "wrong carried document type";
     if (received.issuer !== issuer) return "carried document issuer mismatch";
     if (received.recipient !== this.settings.serviceDid) return "carried document not addressed to this community";
@@ -338,10 +342,7 @@ export class OobHost {
     if (proofs.some((p: Json) => p?.proofPurpose !== purpose)) return "carried document signed for the wrong purpose";
     let signer: string;
     try {
-      signer =
-        purpose === "assertionMethod"
-          ? await this.#crypto.verifyAssertion(received, expectedType)
-          : await this.#crypto.verifyAuthentication(received);
+      signer = carried === "grant" ? await this.#crypto.verifyGrant(received, expectedType) : await this.#crypto.verifyAuthentication(received);
     } catch {
       return "carried document proof does not verify";
     }
@@ -375,11 +376,17 @@ export class OobHost {
       case TYPES.request:
         return this.#request(doc, http, signer);
       case TYPES.claim:
-        return this.#claim(doc, http, signer);
+        return this.#claim(doc, signer, "attested");
+      case OPERATIONAL_TYPES.claim:
+        return this.#claim(doc, signer, "operational");
       case TYPES.prove:
-        return this.#prove(doc, http, signer);
+        return this.#prove(doc, http, signer, "attested");
+      case OPERATIONAL_TYPES.prove:
+        return this.#prove(doc, http, signer, "operational");
       case TYPES.respond:
-        return this.#respond(doc, signer);
+        return this.#respond(doc, signer, "attested");
+      case OPERATIONAL_TYPES.respond:
+        return this.#respond(doc, signer, "operational");
       case TYPES.redeem:
         return this.#redeem(doc, http, signer);
       case TYPES.cancel:
@@ -389,7 +396,7 @@ export class OobHost {
     }
   }
 
-  /** The door's check for the six served types: the signer must be an Ed25519 `did:key` (decided from the identifier alone). */
+  /** The door's check for the served types: the signer must be an Ed25519 `did:key` (decided from the identifier alone). */
   precheck(doc: Json): Outcome | null {
     if (!SERVED.includes(doc.type)) return null;
     if (!isEd25519DidKey(doc.issuer)) {
@@ -467,7 +474,7 @@ export class OobHost {
 
   // ── claim ───────────────────────────────────────────────────────────────
 
-  async #claim(doc: Json, _http: HttpContext, approver: string): Promise<Outcome> {
+  async #claim(doc: Json, approver: string, exchange: Exchange): Promise<Outcome> {
     const p = this.#payload(doc);
     if (p === null) return this.#malformed(doc, "payload must be an object");
     const requestId = p.requestId;
@@ -498,7 +505,7 @@ export class OobHost {
       decisionClosesAt: rfc3339(decisionDeadline),
     };
     // Signed before the lock is taken, so a request is never claimed with no response to show for it.
-    const outcome = await this.#attested(doc, step1);
+    const outcome = await this.#signed(doc, step1, exchange);
     if (outcome.status !== 200) return outcome;
     const number = newMatchNumber();
     const res = await this.#transition(rec.requestId, (r) => {
@@ -508,6 +515,7 @@ export class OobHost {
       r.matchNumber = number;
       r.decisionDeadline = decisionDeadline;
       r.step1 = step1;
+      r.exchange = exchange;
       return true;
     });
     if (res.ok) {
@@ -521,7 +529,7 @@ export class OobHost {
 
   // ── prove ───────────────────────────────────────────────────────────────
 
-  async #prove(doc: Json, http: HttpContext, approver: string): Promise<Outcome> {
+  async #prove(doc: Json, http: HttpContext, approver: string, exchange: Exchange): Promise<Outcome> {
     const p = this.#payload(doc);
     if (p === null) return this.#malformed(doc, "payload must be an object");
     const identify = p.identify;
@@ -546,6 +554,11 @@ export class OobHost {
     }
     const fail = (reason: string): Promise<void> => this.#decline(rec, "claimed", reason);
 
+    // The exchange is fixed at the claim, so one request never mixes the two.
+    if (exchangeOf(rec) !== exchange) {
+      await fail(`prove of the ${exchange} exchange on a request claimed in the ${exchangeOf(rec)} one`);
+      return this.#notAuthorized(doc, "prove");
+    }
     const member = identify.issuer;
     const ip = identify.payload;
     if (typeof member !== "string" || typeof ip !== "object" || ip === null) {
@@ -563,7 +576,7 @@ export class OobHost {
       return this.#notAuthorized(doc, "prove");
     }
     // 3. The carried document: type, recipient, age, replay and its proof by its own issuer for `authentication`.
-    const bad = await this.#verifyCarried(identify, TYPES.identify, member, "authentication");
+    const bad = await this.#verifyCarried(identify, exchange, "identify", member);
     if (bad !== null) {
       await fail(bad);
       return this.#notAuthorized(doc, "prove");
@@ -592,7 +605,7 @@ export class OobHost {
       requester: { ...rec.requester, sameNetwork: sameNetwork(rec.startNetwork, http.clientIp) },
       identifiedAs: member,
     };
-    const outcome = await this.#attested(doc, step2);
+    const outcome = await this.#signed(doc, step2, exchange);
     if (outcome.status !== 200) return outcome;
     const digestOfStep2 = contextDigest(outcome.body);
     const res = await this.#transition(rec.requestId, (r) => {
@@ -612,7 +625,7 @@ export class OobHost {
 
   // ── respond ─────────────────────────────────────────────────────────────
 
-  async #respond(doc: Json, approver: string): Promise<Outcome> {
+  async #respond(doc: Json, approver: string, exchange: Exchange): Promise<Outcome> {
     const p = this.#payload(doc);
     if (p === null) return this.#malformed(doc, "payload must be an object");
     const grantDoc = p.grant;
@@ -643,7 +656,19 @@ export class OobHost {
       await fail("grant from another identity");
       return this.#notAuthorized(doc, "respond");
     }
-    const bad = await this.#verifyCarried(grantDoc, TYPES.grant, member, "assertionMethod");
+    // `prove`, `grant` and `respond` are versioned together. An older `respond` is told the version to use, and the request stays.
+    if (exchange === "attested" && exchangeOf(rec) === "operational") {
+      return this.reject(
+        doc,
+        "unsupportedVersion",
+        `this sign-in request was identified with ${OPERATIONAL_TYPES.prove}, so it is answered only by ${OPERATIONAL_TYPES.respond} carrying ${OPERATIONAL_TYPES.grant}`,
+      );
+    }
+    if (exchangeOf(rec) !== exchange) {
+      await fail(`respond of the ${exchange} exchange on a request claimed in the ${exchangeOf(rec)} one`);
+      return this.#notAuthorized(doc, "respond");
+    }
+    const bad = await this.#verifyCarried(grantDoc, exchange, "grant", member);
     if (bad !== null) {
       await fail(bad);
       return this.#notAuthorized(doc, "respond");
@@ -651,11 +676,15 @@ export class OobHost {
     const g = grantDoc.payload;
     const sessionEndsAt = epochOf(g?.sessionEndsAt);
     const decision = g?.decision;
-    if (typeof g !== "object" || g === null || (decision !== "approve" && decision !== "decline") || sessionEndsAt === null) {
+    // A `grant/0.5` names its purpose. One to enrol a device has no end, but an `aclScope`; no request here is for that.
+    const names = exchange === "attested" ? "login" : g?.purpose;
+    const loginOk = names === "login" && sessionEndsAt !== null && (exchange === "attested" || g.aclScope === undefined);
+    if (typeof g !== "object" || g === null || (decision !== "approve" && decision !== "decline") || !(loginOk || names === "deviceEnrol")) {
       await fail("grant payload is malformed");
       return this.#notAuthorized(doc, "respond");
     }
     const contextOk =
+      names === rec.purpose &&
       g.requestId === rec.requestId &&
       g.approverKey === approver &&
       g.sessionKey === rec.startKey &&
@@ -670,7 +699,7 @@ export class OobHost {
     }
     const approve = decision === "approve";
     if (approve) {
-      if (sessionEndsAt <= this.#now()) {
+      if (sessionEndsAt === null || sessionEndsAt <= this.#now()) {
         await fail("grant sessionEndsAt has passed");
         return this.#notAuthorized(doc, "respond");
       }
@@ -681,7 +710,8 @@ export class OobHost {
       }
       if (decided.kind === "refusedTelling") {
         await this.#decline(rec, "identified", decided.reason, decided.told);
-        return this.#refusedTelling(doc, "respond", decided.told, decided.message);
+        // The page is told why, at `redeem`; the wallet is not (CONVENTIONS 0.2 §5 rule 7).
+        return this.#notAuthorized(doc, "respond");
       }
     }
     const now = this.#now();
@@ -695,7 +725,7 @@ export class OobHost {
     if (!res.ok) return this.reject(doc, code("respond", "alreadyDecided"), "this sign-in request has already been decided");
     const stage = approve ? "approved" : "declined";
     this.#onAudit({ stage, requestId: rec.requestId, actor: member });
-    return this.#attested(doc, { status: stage });
+    return this.#signed(doc, { status: stage }, exchange);
   }
 
   // ── cancel ──────────────────────────────────────────────────────────────
@@ -718,7 +748,7 @@ export class OobHost {
     });
     if (res.ok) {
       this.#onAudit({ stage: res.value, requestId, actor: signer });
-      return res.value === "cancelled" ? this.#attested(doc, { status: "cancelled" }) : this.#expired(doc, "cancel");
+      return res.value === "cancelled" ? this.#signed(doc, { status: "cancelled" }, exchangeOf(res.rec)) : this.#expired(doc, "cancel");
     }
     if (res.reason === "notFound") return this.#notFound(doc, "cancel");
     if (res.refusal === "notAuthorized") return this.#notAuthorized(doc, "cancel");
@@ -923,15 +953,23 @@ export class OobHost {
   }
 }
 
+/** The exchange a request was claimed in. One not claimed yet, or claimed by an earlier release, reads as `attested`. */
+function exchangeOf(rec: OobRequest): Exchange {
+  return rec.exchange ?? "attested";
+}
+
 function taskOf(type: string): Task {
   switch (type) {
     case TYPES.request:
       return "request";
     case TYPES.claim:
+    case OPERATIONAL_TYPES.claim:
       return "claim";
     case TYPES.prove:
+    case OPERATIONAL_TYPES.prove:
       return "prove";
     case TYPES.respond:
+    case OPERATIONAL_TYPES.respond:
       return "respond";
     case TYPES.redeem:
       return "redeem";
